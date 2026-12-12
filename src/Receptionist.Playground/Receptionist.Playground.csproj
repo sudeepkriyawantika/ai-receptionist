@@ -1,0 +1,47 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Receptionist.Abstractions\Receptionist.Abstractions.csproj" />
+    <ProjectReference Include="..\Receptionist.Ai\Receptionist.Ai.csproj" />
+    <ProjectReference Include="..\Receptionist.Infrastructure\Receptionist.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
+    <PackageReference Include="WebRtcVadSharp" Version="1.3.2" GeneratePathProperty="true"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="tenants.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="models\silero_vad.onnx"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WebRtcVadSharp's own AfterBuild copy target is unreliable under `dotnet run`
+       (incremental up-to-date check skips it). Copy the native x64 DLL explicitly so it
+       always lands next to the app. $(PkgWebRtcVadSharp) is the resolved package root. -->
+    <None Include="$(PkgWebRtcVadSharp)\build\win-x64\native\WebRtcVad.dll"
+          Link="WebRtcVad.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>554ee218-4f67-4dbd-8d27-f9b5c722d325</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

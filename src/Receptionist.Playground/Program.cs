@@ -1,0 +1,161 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using Microsoft.SemanticKernel;
+using Microsoft.SemanticKernel.ChatCompletion;
+using Receptionist.Abstractions;
+using Receptionist.Ai;
+using Receptionist.Ai.Evaluation;
+using Receptionist.Ai.Voice;
+using Receptionist.Ai.Voice.Local;
+using Receptionist.Infrastructure;
+
+// ── Configuration ────────────────────────────────────────────────────────────
+IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
+AzureOpenAiOptions cfg = configuration.GetSection("AzureOpenAI").Get<AzureOpenAiOptions>()
+    ?? throw new InvalidOperationException("Missing AzureOpenAI configuration in user secrets.");
+
+using var cts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
+
+var dbOptions = new DbContextOptionsBuilder<BookingDbContext>()
+    .UseSqlite($"Data Source={Path.Combine(AppContext.BaseDirectory, "bookings.db")}")   // BaseDirectory, same lesson as tenants.json
+    .Options;
+
+// ── Build one isolated agent per tenant, all through the one factory ──────────
+var store = JsonTenantLoader.Load("tenants.json");
+
+await using (var db = new BookingDbContext(dbOptions))
+    await db.Database.MigrateAsync(cts.Token);
+
+IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
+var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
+var embeddingCache = new SqlEmbeddingCache(dbOptions);
+var factory = new ReceptionistFactory(
+    promptBuilder, embeddingClient, embeddingCache, cfg,
+    tenant => new SqlBookingStore(dbOptions, tenant.TenantId));
+
+var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
+foreach (var tc in store.All)
+    agents[tc.Tenant.TenantId] = await factory.CreateAsync(tc.Tenant, tc.Faq, cts.Token);
+
+// ── Command modes ─────────────────────────────────────────────────────────────
+// --isolation: ask every tenant the same question; each must answer from its OWN facts only.
+if (args.Contains("--isolation"))
+{
+    const string question = "What are your opening hours, and is the first visit free?";
+    foreach (var agent in agents.Values)
+    {
+        Console.WriteLine($"\n=== {agent.TenantId} ===");   // header FIRST
+        var h = agent.NewConversation();
+        h.AddUserMessage(question);
+        var reply = await agent.Engine.RunTurnAsync(h, cts.Token);   // its traces now print under its own header
+        Console.WriteLine(reply);
+    }
+    return;
+}
+
+// --eval: run the evaluation suite (pinned to Victory — its FAQ, its cases) and exit with the failure count.
+if (args.Contains("--eval"))
+{
+    var victory = agents["victory-healthcare"];
+    var victoryConfig = store.Get("victory-healthcare");
+    var chat = victory.Kernel.GetRequiredService<IChatCompletionService>();
+
+    async Task<string> AskFreshAsync(string message, CancellationToken token)
+    {
+        var h = new ChatHistory(victory.SystemPrompt);
+        h.AddUserMessage(message);
+        return await new SkConversationEngine(victory.Kernel).RunTurnAsync(h, token);
+    }
+
+    var harness = ReceptionistEvals.Build(
+        chat, victoryConfig.Tenant, AskFreshAsync, string.Join("\n", victoryConfig.Faq), victory.Recorder);
+    Environment.Exit(await harness.RunAllAsync(cts.Token));
+}
+
+if (args.Contains("--mic-test"))
+{
+    await using var micx = new MicAudioInput();
+    await using var speaker = new SpeakerAudioOutput();
+
+    using var ctsx = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; ctsx.Cancel(); };
+
+    Console.WriteLine("Loopback running — speak into the mic. Ctrl+C to stop.");
+    await foreach (var frame in micx.ReadFramesAsync(ctsx.Token))
+        await speaker.WriteFrameAsync(frame, ctsx.Token);
+}
+
+// ── Interactive session ────────────────────────────────────────────────────────
+// Which tenant is this call for? A --tenant arg is a crude stand-in for real call routing
+// (piece 3: dialed number -> tenant). Default to Victory.
+//string tenantId = args.SkipWhile(a => a != "--tenant").Skip(1).FirstOrDefault() ?? "victory-healthcare";
+//var active = agents[tenantId];
+//var activeTenant = store.Get(tenantId).Tenant;
+
+string dialed = args.SkipWhile(a => a != "--dialed").Skip(1).FirstOrDefault() ?? "+19735550100";
+var activeConfig = store.ResolveByPhone(dialed);
+var active = agents[activeConfig.Tenant.TenantId];
+var activeTenant = activeConfig.Tenant;
+
+MicAudioInput mic = null;
+AzureSpeechToText stt = null;
+
+if (args.Contains("--voice"))
+{
+    // Load the speech config from user secrets (mirrors the AzureOpenAI load up top):    
+    AzureSpeechOptions speechCfg = configuration.GetSection("AzureSpeech").Get<AzureSpeechOptions>()
+        ?? throw new InvalidOperationException("Missing AzureSpeech configuration in user secrets.");
+    var speechOptions = Options.Create(speechCfg);
+
+    //var stt = new AzureSpeechToText(speechOptions);
+
+    //var vad = new EnergyVoiceActivityDetector(thresholdRms: 500);   // tune against your mic
+    var modelPath = Path.Combine(AppContext.BaseDirectory, "models", "silero_vad.onnx");
+    //var vad = new SileroVoiceActivityDetector(modelPath, AudioFormat.Telephony);
+    IVoiceActivityDetector vad = new WebRtcVoiceActivityDetector(aggressiveness: 3);
+    var turnTaker = new TurnTaker(startFrames: 6, endSilenceFrames: 35);
+    mic = new MicAudioInput();
+    //var vadTap = new VadTappingAudioInput(mic, vad, turnTaker);
+
+
+    stt = new AzureSpeechToText(speechOptions, mic, vad, turnTaker);
+
+    await using var speaker = new SpeakerAudioOutput();
+    var tts = new AzureSpeechTextToSpeech(speechOptions, speaker);
+
+    var bargeIn = new BargeInPolicy();
+    var loop = new VoiceLoop(stt, tts);
+
+    // TODO 3: Greet with the tenant's own identity, then run:
+    string greeting = $"Hello, you've reached {activeTenant.BusinessName}. " +
+                         $"This is {activeTenant.AgentName}. How can I help?";
+    Console.WriteLine($"[voice call to {dialed}] Speak into your mic. Say 'goodbye' or press Ctrl+C to hang up.\n");
+    try 
+    {
+        Console.WriteLine($"[{DateTime.Now}]: Receptionist:" + greeting);
+        await loop.RunAsync(active, greeting, cts.Token);
+    }
+    finally { await stt.DisposeAsync(); await mic.DisposeAsync(); }
+    return;
+}
+
+var history = active.NewConversation();
+Console.WriteLine($"[call to {dialed}] {activeTenant.BusinessName} — {activeTenant.AgentName} speaking (type 'exit' to quit)\n");
+
+while (!cts.Token.IsCancellationRequested)
+{
+    Console.Write("Caller: ");
+    string? input = Console.ReadLine();
+    if (string.IsNullOrWhiteSpace(input) || input.Equals("exit", StringComparison.OrdinalIgnoreCase))
+    {
+
+        if (stt is not null) await stt.DisposeAsync();
+        if (mic is not null) await mic.DisposeAsync();
+        break;
+    }
+
+    history.AddUserMessage(input);
+    Console.WriteLine($"{activeTenant.AgentName}: {await active.Engine.RunTurnAsync(history, cts.Token)}\n");
+}

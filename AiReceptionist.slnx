@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Receptionist.Abstractions/Receptionist.Abstractions.csproj" />
+    <Project Path="src/Receptionist.Ai/Receptionist.Ai.csproj" />
+    <Project Path="src/Receptionist.Infrastructure/Receptionist.Infrastructure.csproj" />
+    <Project Path="src/Receptionist.Playground/Receptionist.Playground.csproj" />
+    <Project Path="src/Receptionist.Telephony/Receptionist.Telephony.csproj" />
+  </Folder>
+</Solution>

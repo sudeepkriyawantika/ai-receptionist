@@ -1,0 +1,76 @@
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.SemanticKernel;
+using Microsoft.SemanticKernel.ChatCompletion;
+using Receptionist.Abstractions;
+using Receptionist.Ai.Booking;
+using Receptionist.Ai.Guardrails;
+using Receptionist.Ai.Knowledge;
+using Receptionist.Ai.Tools;
+using Receptionist.Ai.Voice;
+
+namespace Receptionist.Ai;
+
+public sealed class ReceptionistFactory
+{
+    private readonly IPromptBuilder _promptBuilder;
+    private readonly IEmbeddingClient _embeddings; 
+    private readonly IEmbeddingCache _embeddingCache;
+    private readonly AzureOpenAiOptions _cfg;
+    private readonly Func<TenantPromptContext, IBookingStore> _storeFactory;
+
+    public ReceptionistFactory(IPromptBuilder promptBuilder, IEmbeddingClient embeddings, IEmbeddingCache embeddingCache, AzureOpenAiOptions cfg, Func<TenantPromptContext, IBookingStore> storeFactory)
+    {
+        _promptBuilder = promptBuilder;
+        _embeddings = embeddings;
+        _embeddingCache = embeddingCache;
+        _cfg = cfg;
+        _storeFactory = storeFactory;
+    }
+
+    // Build ONE isolated receptionist for ONE tenant. This is the Program wiring you already
+    // have, lifted here and parameterized by `tenant` + `faq` — so it can run N times.
+    public async Task<ReceptionistAgent> CreateAsync(
+        TenantPromptContext tenant, string[] faq, CancellationToken ct)
+    {
+        // 1. systemPrompt 
+        var systemPrompt = _promptBuilder.BuildSystemPrompt(tenant);
+
+        // 2. THIS tenant's OWN calendar
+        //    (Separate instance per tenant = isolation. Tenant A's holds never touch tenant B's.)
+        var bookingStore = _storeFactory(tenant);
+        var calendar = new Calendar(bookingStore);
+
+        // 3. THIS tenant's OWN knowledge base
+        var knowledge = await new KnowledgeBase(_embeddings, _embeddingCache).BuildAsync(faq, Console.WriteLine, ct);
+
+        // 4. A fresh kernel for this tenant.
+        //    Then register THIS tenant's plugins (closing over its own calendar + knowledge)
+        var builder = Kernel.CreateBuilder();
+        builder.AddAzureOpenAIChatCompletion(deploymentName: _cfg.DeploymentName, endpoint: _cfg.Endpoint, apiKey: _cfg.ApiKey);
+        var recorder = new RecordingFilter();
+        builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolTraceFilter(Console.WriteLine));
+        //builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolTraceFilter(VoiceTrace.Line));
+        builder.Services.AddSingleton<IFunctionInvocationFilter>(recorder);
+
+        var kernel = builder.Build();
+        kernel.Plugins.AddFromObject(new BookingPlugin(tenant, calendar), "booking");
+        kernel.Plugins.AddFromObject(new KnowledgePlugin(_embeddings, knowledge), "knowledge");
+
+        // 5. Build this tenant's memory + guardrails from `tenant` + `chat`
+        var chat = kernel.GetRequiredService<IChatCompletionService>();
+        var memory = new SlidingWindowMemory(chat, systemPrompt, 3);
+        var inputGuards = new List<IInputGuardrail> { new InstructionOverrideGuardrail(chat, tenant) };
+        var outputGuards = new List<IOutputGuardrail> { new ForbiddenTopicsGuardrail(chat, tenant) };
+
+        var engine = new SkConversationEngine(kernel, memory, inputGuards, outputGuards);
+
+        return new ReceptionistAgent
+        {
+            TenantId = tenant.TenantId,
+            SystemPrompt = systemPrompt,
+            Engine = engine,
+            Kernel = kernel,
+            Recorder = recorder
+        };
+    }
+}
