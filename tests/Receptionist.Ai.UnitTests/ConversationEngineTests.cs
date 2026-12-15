@@ -128,6 +128,14 @@ public class ConversationEngineTests
     AgentName: "Test",
     Location: "Nowhere",
     TimeZoneId: "UTC",
+    BusinessHours: new BusinessHours(               // <-- ADD THIS (required param)
+        new TimeOnly(9, 0),
+        new TimeOnly(17, 0),
+        new HashSet<DayOfWeek>
+        {
+            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday,
+            DayOfWeek.Thursday, DayOfWeek.Friday,
+        }),
     ToneInstructions: "n/a",
     ServiceArea: "n/a",
     Services: new[] { new TenantServiceInfo(
