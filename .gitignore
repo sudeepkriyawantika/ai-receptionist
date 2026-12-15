@@ -5,3 +5,4 @@ bin/
 .vs/
 /google_client_secret.json
 google_token_store/
+graph_auth_record.json

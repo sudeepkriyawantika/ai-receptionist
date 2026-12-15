@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Microsoft.Graph;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 using Receptionist.Abstractions;
@@ -15,6 +16,8 @@ using Receptionist.Infrastructure;
 IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
 AzureOpenAiOptions cfg = configuration.GetSection("AzureOpenAI").Get<AzureOpenAiOptions>()
     ?? throw new InvalidOperationException("Missing AzureOpenAI configuration in user secrets.");
+
+var graphCfg = configuration.GetSection("Graph");
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
@@ -136,6 +139,51 @@ if (args.Contains("--google-test"))
     foreach (var b in busy) Console.WriteLine($"  {b.StartUtc:HH:mm}-{b.EndUtc:HH:mm} UTC");
     return;
 }
+
+if (args.Contains("--graph-auth"))
+{
+    await GraphCalendarAuth.AuthorizeAsync(
+        graphCfg["ClientId"]!, graphCfg["TenantId"]!, "graph_auth_record.json", CancellationToken.None);
+    Console.WriteLine("Authorized. Record cached in ./graph_auth_record.json");
+    return;
+}
+
+// ── Validate the adapter standalone: read today's busy windows (same as --google-test) ──
+if (args.Contains("--graph-test"))
+{
+    var client = await GraphCalendarAuth.AuthorizeAsync(
+        graphCfg["ClientId"]!, graphCfg["TenantId"]!, "graph_auth_record.json", CancellationToken.None);
+    ICalendarProvider calendar = new GraphCalendarProvider(client, graphCfg["Mailbox"]!);
+
+    var from = new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+    var busy = await calendar.GetBusyAsync(from, from.AddDays(1), CancellationToken.None);
+    Console.WriteLine($"Busy windows today: {busy.Count}");
+    foreach (var b in busy) Console.WriteLine($"  {b.StartUtc:HH:mm}-{b.EndUtc:HH:mm} UTC");
+    return;
+}
+
+// ── Prove the Graph WRITE path: create one event, print its id, you verify in Outlook ──
+if (args.Contains("--graph-write-test"))
+{
+    var client = await GraphCalendarAuth.AuthorizeAsync(
+        graphCfg["ClientId"]!, graphCfg["TenantId"]!, "graph_auth_record.json", CancellationToken.None);
+    ICalendarProvider calendar = new GraphCalendarProvider(client, graphCfg["Mailbox"]!);
+
+    // TODO 2: pick a slot about an hour out, as UTC instants. CalendarEvent takes DateTimeOffset UTC.
+    var startUtc = DateTimeOffset.UtcNow.AddHours(1);   // optional: round to a tidy :00/:30
+    var endUtc = startUtc.AddMinutes(30);
+
+    // TODO 3: build the CalendarEvent (ServiceName, StartUtc, EndUtc, CallerName, CallerPhone) with
+    //   OBVIOUS test values so it's easy to spot/delete, e.g. "Graph write test" / "Test Caller" / "+15555550123".
+    var calEvent = new CalendarEvent("Graph write test", startUtc, endUtc, "Test Caller", "+15555550123");
+    var result = await calendar.CreateEventAsync(calEvent, CancellationToken.None);
+    // TODO 4: call CreateEventAsync, print the returned provider event id (this is what you'd later
+    //   store on the Booking to cancel/reconcile):
+    Console.WriteLine($"Created event id: {result}");
+
+    return;
+}
+
 
 if (args.Contains("--voice"))
 {
