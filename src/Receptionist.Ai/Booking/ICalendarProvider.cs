@@ -1,7 +1,10 @@
-﻿namespace Receptionist.Ai.Booking;
+﻿using static Receptionist.Ai.Booking.ICalendarProvider;
+
+namespace Receptionist.Ai.Booking;
 
 // A window the owner's real calendar reports as unavailable. Half-open [StartUtc, EndUtc).
 public readonly record struct BusyInterval(DateTimeOffset StartUtc, DateTimeOffset EndUtc);
+public sealed record CalendarConfig(CalendarProviderKind Provider, string? CalendarId);
 
 // What we write to the owner's calendar when a booking confirms.
 public sealed record CalendarEvent(
@@ -10,6 +13,8 @@ public sealed record CalendarEvent(
     DateTimeOffset EndUtc,
     string CallerName,
     string CallerPhone);
+
+public enum CalendarProviderKind { None, Google, Graph }
 
 // The OWNER's real calendar (Google / Microsoft Graph). A DIFFERENT authority from
 // IBookingStore: the owner edits it directly, so we READ their busy windows and WRITE
@@ -22,7 +27,7 @@ public interface ICalendarProvider
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct);
 
     // Create the event on the owner's calendar; return the provider's event id (for a later cancel).
-    Task<string> CreateEventAsync(CalendarEvent calendarEvent, CancellationToken ct);
+    Task<string> CreateEventAsync(CalendarEvent calendarEvent, CancellationToken ct);    
 }
 
 // The always-free, write-to-nowhere provider — the ICalendarProvider analogue of

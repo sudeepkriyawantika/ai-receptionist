@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.Graph;
@@ -36,17 +37,65 @@ IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
 var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
 
-// ── Real Google Calendar for the pilot tenant (single-tenant MVP) ─────────────
-// Authorize ONCE (silent now — your token is cached from --google-auth), build the
-// provider, hand it to the factory for the pilot ONLY. Per-tenant calendar config is a later sub-step.
+var keyRing = new DirectoryInfo(Path.Combine(AppContext.BaseDirectory, "dp_keys"));
+var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
+var tokenStore = new SqlCalendarTokenStore(dbOptions, protector);
 
-var googleCred = await GoogleCalendarAuth.AuthorizeAsync(
-        "google_client_secret.json", "google_token_store", CancellationToken.None);   // or your startup token
-var googleProvider = new GoogleCalendarProvider(GoogleCalendarAuth.CreateService(googleCred), "primary");
+//// ── Real Google Calendar for the pilot tenant (single-tenant MVP) ─────────────
+//// Authorize ONCE (silent now — your token is cached from --google-auth), build the
+//// provider, hand it to the factory for the pilot ONLY. Per-tenant calendar config is a later sub-step.
 
-// TODO 1: return the REAL provider for the pilot, the fake for everyone else.
-Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant =>
-    tenant.TenantId == "victory-healthcare" ? googleProvider : new FakeCalendarProvider();
+//var googleCred = await GoogleCalendarAuth.AuthorizeAsync(
+//        "google_client_secret.json", "google_token_store", CancellationToken.None);   // or your startup token
+//var googleProvider = new GoogleCalendarProvider(GoogleCalendarAuth.CreateService(googleCred), "primary");
+
+//// TODO 1: return the REAL provider for the pilot, the fake for everyone else.
+//Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant =>
+//    tenant.TenantId == "victory-healthcare" ? googleProvider : new FakeCalendarProvider();
+
+// ── Build each tenant's REAL calendar provider from its config + SQL-stored token ───────────────
+// Onboarding (--onboard-calendar) already happened; here we ONLY read tokens silently. A tenant
+// with Provider=None, or not yet onboarded, degrades to Fake — startup must NEVER block on a
+// browser. This dict is where BOTH adapters converge behind the one ICalendarProvider port.
+async Task<ICalendarProvider> BuildProviderAsync(TenantConfig tc)
+{
+    var tenantId = tc.Tenant.TenantId;
+    switch (tc.Calendar.Provider)
+    {
+        case CalendarProviderKind.Google:
+            // TODO 1: var ds = new SqlGoogleDataStore(tokenStore, tenantId);
+            //   var svc = await GoogleCalendarAuth.TryCreateServiceFromStoreAsync(
+            //                 "google_client_secret.json", ds, tenantId, cts.Token);
+            //   svc is null -> Console.WriteLine($"[calendar] {tenantId}: Google not onboarded -> Fake");
+            //                  return new FakeCalendarProvider();
+            //   else         -> return new GoogleCalendarProvider(svc, tc.Calendar.CalendarId ?? "primary");
+            var ds = new SqlGoogleDataStore(tokenStore, tenantId);
+            var svc = await GoogleCalendarAuth.TryCreateServiceFromStoreAsync("google_client_secret.json", ds, tenantId, cts.Token);
+            if (svc is null)
+            {
+                Console.WriteLine($"[calendar] {tenantId}: Google not onboarded -> Fake");
+                return new FakeCalendarProvider();
+            }
+            return new GoogleCalendarProvider(svc, tc.Calendar.CalendarId ?? "primary");
+        case CalendarProviderKind.Graph:
+            // TODO 2: CreateClientFromStore is LAZY — no token until the first GetBusy (which fails
+            //   loud if not onboarded), so it's safe to build unconditionally here:
+            //   var client = GraphCalendarAuth.CreateClientFromStore(
+            //                    graphCfg["ClientId"]!, graphCfg["TenantId"]!, tokenStore, tenantId);
+            //   return new GraphCalendarProvider(client, tc.Calendar.CalendarId!);
+            var client = GraphCalendarAuth.CreateClientFromStore(graphCfg["ClientId"]!, graphCfg["TenantId"]!, tokenStore, tenantId);
+            return new GraphCalendarProvider(client, tc.Calendar.CalendarId!);
+        default:
+            return new FakeCalendarProvider();   // Provider=None
+    }
+}
+
+var providersByTenant = new Dictionary<string, ICalendarProvider>(StringComparer.OrdinalIgnoreCase);
+foreach (var tc in store.All)
+    providersByTenant[tc.Tenant.TenantId] = await BuildProviderAsync(tc);
+
+// The factory's one-arg hook, now backed by the per-tenant dict (replaces the victory-only closure).
+Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant => providersByTenant[tenant.TenantId];
 
 var factory = new ReceptionistFactory(promptBuilder, embeddingClient, embeddingCache, cfg,
        tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
@@ -57,6 +106,15 @@ foreach (var tc in store.All)
     agents[tc.Tenant.TenantId] = await factory.CreateAsync(tc.Tenant, tc.Faq, cts.Token);
 
 // ── Command modes ─────────────────────────────────────────────────────────────
+
+// --providers: prove each tenant resolved to its OWN provider (no booking needed).
+if (args.Contains("--providers"))
+{
+    foreach (var tc in store.All)
+        Console.WriteLine($"{tc.Tenant.TenantId,-20} {tc.Calendar.Provider,-7} -> {providersByTenant[tc.Tenant.TenantId].GetType().Name}");
+    return;
+}
+
 // --isolation: ask every tenant the same question; each must answer from its OWN facts only.
 if (args.Contains("--isolation"))
 {
@@ -181,6 +239,84 @@ if (args.Contains("--graph-write-test"))
     //   store on the Booking to cancel/reconcile):
     Console.WriteLine($"Created event id: {result}");
 
+    return;
+}
+
+if (args.Contains("--token-test"))
+{
+    const string secret = "FAKE-REFRESH-TOKEN-12345";
+    await tokenStore.SetAsync("victory-healthcare", CalendarProviderKind.Google, "probe", secret, CancellationToken.None);
+
+    var round = await tokenStore.GetAsync("victory-healthcare", CalendarProviderKind.Google, "probe", CancellationToken.None);
+    Console.WriteLine($"round-trip ok: {round == secret}");   // decrypt works
+
+    await using (var db = new BookingDbContext(dbOptions))
+    {
+        var raw = await db.CalendarTokens.FirstAsync(r => r.DataKey == "probe");
+        Console.WriteLine($"stored ciphertext: {raw.Ciphertext}");   // must be gibberish, NOT the secret
+    }
+    return;
+}
+
+if (args.Contains("--onboard-calendar"))
+{
+    string tenantId = args.SkipWhile(a => a != "--onboard-calendar").Skip(1).First();
+    var calCfg = store.Get(tenantId).Calendar;
+
+    switch (calCfg.Provider)
+    {
+        case CalendarProviderKind.Google:
+            var ds = new SqlGoogleDataStore(tokenStore, tenantId);
+            await GoogleCalendarAuth.AuthorizeAsync("google_client_secret.json", ds, tenantId, cts.Token);
+            Console.WriteLine($"Onboarded Google for {tenantId}. Refresh token stored (encrypted) in SQL.");
+            break;
+        case CalendarProviderKind.Graph:
+            // TODO: await GraphCalendarAuth.OnboardAsync(graphCfg["ClientId"]!, graphCfg["TenantId"]!,
+            //           tokenStore, tenantId, cts.Token);  then Console.WriteLine a confirmation.
+            //   The Entra app (ClientId/TenantId) is shared via secrets; the ACCOUNT/token is what's
+            //   per-tenant — scoped by the tenantId key into the SQL cache.
+            await GraphCalendarAuth.OnboardAsync(graphCfg["ClientId"]!, graphCfg["TenantId"]!, tokenStore, tenantId, cts.Token);
+            Console.WriteLine($"Onboarded Graph for {tenantId}. Refresh token stored (encrypted) in SQL.");
+            break;
+        default:
+            Console.WriteLine($"{tenantId} has no calendar provider configured (Provider=None).");
+            break;
+    }
+    return;
+}
+
+// --google-sql-test <tenantId>: prove the SILENT read — authorize PURELY from SQL (no browser),
+// build the provider, read today's busy. Run AFTER --onboard-calendar with the FileDataStore deleted.
+if (args.Contains("--google-sql-test"))
+{
+    string tenantId = args.SkipWhile(a => a != "--google-sql-test").Skip(1).First();
+    var calCfg = store.Get(tenantId).Calendar;
+
+    var ds = new SqlGoogleDataStore(tokenStore, tenantId);
+    var cred = await GoogleCalendarAuth.AuthorizeAsync("google_client_secret.json", ds, tenantId, cts.Token);
+    ICalendarProvider calendar = new GoogleCalendarProvider(
+        GoogleCalendarAuth.CreateService(cred), calCfg.CalendarId ?? "primary");
+
+    var from = new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+    var busy = await calendar.GetBusyAsync(from, from.AddDays(1), cts.Token);
+    Console.WriteLine($"Busy windows today: {busy.Count}");
+    foreach (var b in busy) Console.WriteLine($"  {b.StartUtc:HH:mm}-{b.EndUtc:HH:mm} UTC");
+    return;
+}
+
+if (args.Contains("--graph-sql-test"))
+{
+    string tenantId = args.SkipWhile(a => a != "--graph-sql-test").Skip(1).First();
+    var calCfg = store.Get(tenantId).Calendar;
+
+    var client = GraphCalendarAuth.CreateClientFromStore(
+        graphCfg["ClientId"]!, graphCfg["TenantId"]!, tokenStore, tenantId);
+    ICalendarProvider calendar = new GraphCalendarProvider(client, calCfg.CalendarId!);   // mailbox
+
+    var from = new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+    var busy = await calendar.GetBusyAsync(from, from.AddDays(1), cts.Token);
+    Console.WriteLine($"Busy windows today: {busy.Count}");
+    foreach (var b in busy) Console.WriteLine($"  {b.StartUtc:HH:mm}-{b.EndUtc:HH:mm} UTC");
     return;
 }
 

@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using Receptionist.Abstractions;
+using Receptionist.Ai.Booking;
 
 namespace Receptionist.Ai;
 
@@ -47,7 +48,10 @@ public static class JsonTenantLoader
                 OffTopicReply: entry.OffTopicReply,
                 PromptAdditions: entry.PromptAdditions
             );
-            return new TenantConfig(context, entry.Faq.ToArray(), entry.PhoneNumbers);
+            
+            return new TenantConfig(context, entry.Faq.ToArray(), entry.PhoneNumbers, 
+                entry.Calendar is null ? new Booking.CalendarConfig(Booking.CalendarProviderKind.None, null) 
+                : new Booking.CalendarConfig(Enum.Parse<CalendarProviderKind>(entry.Calendar.Provider, ignoreCase: true), entry.Calendar.CalendarId));
         }).ToList();
         return new TenantStore(configs);
     }
@@ -74,6 +78,7 @@ public static class JsonTenantLoader
         public string PromptAdditions { get; set; } = "";
         public List<string> Faq { get; set; } = [];
         public BusinessHoursEntry BusinessHours { get; set; } = new();
+        public CalendarEntry? Calendar { get; set; }
     }
 
     private sealed class ServiceEntry
@@ -90,5 +95,11 @@ public static class JsonTenantLoader
         public string Open { get; set; } = ""; 
         public string Close { get; set; } = ""; 
         public string[] OpenDays { get; set; } = []; 
+    }
+
+    private sealed class CalendarEntry
+    {
+        public string Provider { get; set; } = "none";
+        public string? CalendarId { get; set; }
     }
 }

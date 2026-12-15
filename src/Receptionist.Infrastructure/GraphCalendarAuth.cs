@@ -1,14 +1,11 @@
 ﻿using Azure.Core;
 using Azure.Identity;
 using Microsoft.Graph;
+using Microsoft.Identity.Client;
+using Receptionist.Ai.Booking;
 
 namespace Receptionist.Infrastructure;
 
-// Auth is a DIFFERENT concern from the per-call provider, exactly like GoogleCalendarAuth:
-// interactive the FIRST time (browser consent), silent afterwards. Google cached the refresh
-// token in a FileDataStore; the Microsoft analogue is Azure.Identity's persisted MSAL cache
-// (TokenCachePersistenceOptions = the refresh-token store) PLUS a persisted AuthenticationRecord
-// that says WHICH account to reuse silently (Google's "user" data-store key).
 public static class GraphCalendarAuth
 {
     // Delegated scope: ReadWrite covers BOTH getSchedule (free/busy read) and event create.
@@ -46,5 +43,36 @@ public static class GraphCalendarAuth
 
         // 4: Graph client over this credential + our scopes.
         return new GraphServiceClient(credential, Scopes);
+    }
+
+    private static IPublicClientApplication BuildApp(
+        string clientId, string tenantId, ICalendarTokenStore store, string tenantKey)
+    {
+        var app = PublicClientApplicationBuilder
+            .Create(clientId).WithAuthority(AzureCloudInstance.AzurePublic, tenantId)
+            .WithRedirectUri("http://localhost")
+            .Build();
+        new SqlMsalTokenCache(store, tenantKey).Bind(app.UserTokenCache);
+        return app;
+    }
+
+    // Onboarding: ONE interactive sign-in; the AfterAccess hook persists the refresh token to SQL.
+    public static async Task OnboardAsync(
+        string clientId, string tenantId, ICalendarTokenStore store, string tenantKey, CancellationToken ct)
+    {
+        var app = BuildApp(clientId, tenantId, store, tenantKey);
+        
+        //   offline_access is implicit -> you get a refresh token; the hook writes the cache to SQL.
+        await app.AcquireTokenInteractive(Scopes).WithPrompt(Prompt.SelectAccount).ExecuteAsync(ct);
+
+    }
+
+    // Runtime: a Graph client that acquires tokens SILENTLY from the SQL cache — no browser.
+    public static GraphServiceClient CreateClientFromStore(
+        string clientId, string tenantId, ICalendarTokenStore store, string tenantKey)
+    {
+        var app = BuildApp(clientId, tenantId, store, tenantKey);
+        
+        return new GraphServiceClient(new MsalTokenCredential(app), Scopes);
     }
 }

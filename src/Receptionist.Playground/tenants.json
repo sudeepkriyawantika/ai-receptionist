@@ -37,6 +37,10 @@
           "priceInfo": null
         }
       ],
+      "calendar": {
+        "provider": "google",
+        "calendarId": "primary"
+      },
       "forbiddenTopics": "Diagnoses, medication recommendations, clinical care advice, or services outside the 7 New Jersey counties.",
       "offTopicReply": "I'm sorry, that's outside what I can help with here at Victory Healthcare — I can assist with consultations, our services, hours, and booking. Would any of those help?",
       "promptAdditions": "If a caller has an urgent non-emergency care need, acknowledge the urgency and offer to transfer to the on-call team.",
@@ -87,6 +91,10 @@
           "priceInfo": "$89, waived with repair"
         }
       ],
+      "calendar": {
+        "provider": "graph",
+        "calendarId": "sudeepsrivastava@hotmail.com"
+      },
       "forbiddenTopics": "Firm repair quotes or safety verdicts without an in-person inspection; medical, legal, or insurance-claim advice.",
       "offTopicReply": "That's outside what I can help with here at Summit Auto Care — I can book service, quote our standard jobs, or get you our hours. Want me to do any of those?",
       "promptAdditions": "If a caller describes an unsafe or undriveable vehicle, advise them not to drive it and offer to arrange a tow.",
