@@ -128,7 +128,7 @@ public class ConversationEngineTests
     AgentName: "Test",
     Location: "Nowhere",
     TimeZoneId: "UTC",
-    BusinessHours: new BusinessHours(               // <-- ADD THIS (required param)
+    BusinessHours: new BusinessHours(
         new TimeOnly(9, 0),
         new TimeOnly(17, 0),
         new HashSet<DayOfWeek>
