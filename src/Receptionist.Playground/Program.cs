@@ -5,6 +5,7 @@ using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 using Receptionist.Abstractions;
 using Receptionist.Ai;
+using Receptionist.Ai.Booking;
 using Receptionist.Ai.Evaluation;
 using Receptionist.Ai.Voice;
 using Receptionist.Ai.Voice.Local;
@@ -31,9 +32,22 @@ await using (var db = new BookingDbContext(dbOptions))
 IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
 var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
-var factory = new ReceptionistFactory(
-    promptBuilder, embeddingClient, embeddingCache, cfg,
-    tenant => new SqlBookingStore(dbOptions, tenant.TenantId));
+
+// ── Real Google Calendar for the pilot tenant (single-tenant MVP) ─────────────
+// Authorize ONCE (silent now — your token is cached from --google-auth), build the
+// provider, hand it to the factory for the pilot ONLY. Per-tenant calendar config is a later sub-step.
+
+var googleCred = await GoogleCalendarAuth.AuthorizeAsync(
+        "google_client_secret.json", "google_token_store", CancellationToken.None);   // or your startup token
+var googleProvider = new GoogleCalendarProvider(GoogleCalendarAuth.CreateService(googleCred), "primary");
+
+// TODO 1: return the REAL provider for the pilot, the fake for everyone else.
+Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant =>
+    tenant.TenantId == "victory-healthcare" ? googleProvider : new FakeCalendarProvider();
+
+var factory = new ReceptionistFactory(promptBuilder, embeddingClient, embeddingCache, cfg,
+       tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
+       calendarFactory);
 
 var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
 foreach (var tc in store.All)
@@ -101,6 +115,27 @@ var activeTenant = activeConfig.Tenant;
 
 MicAudioInput mic = null;
 AzureSpeechToText stt = null;
+
+// Run ONCE: browser consent, caches the refresh token.
+if (args.Contains("--google-auth"))
+{
+    await GoogleCalendarAuth.AuthorizeAsync("google_client_secret.json", "google_token_store", CancellationToken.None);
+    Console.WriteLine("Authorized. Token cached in ./google_token_store");
+    return;
+}
+
+// Validate the adapter standalone: read today's busy windows.
+if (args.Contains("--google-test"))
+{
+    var cred = await GoogleCalendarAuth.AuthorizeAsync("google_client_secret.json", "google_token_store", CancellationToken.None);
+    ICalendarProvider calendar = new GoogleCalendarProvider(GoogleCalendarAuth.CreateService(cred), "primary");
+
+    var from = new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+    var busy = await calendar.GetBusyAsync(from, from.AddDays(1), CancellationToken.None);
+    Console.WriteLine($"Busy windows today: {busy.Count}");
+    foreach (var b in busy) Console.WriteLine($"  {b.StartUtc:HH:mm}-{b.EndUtc:HH:mm} UTC");
+    return;
+}
 
 if (args.Contains("--voice"))
 {

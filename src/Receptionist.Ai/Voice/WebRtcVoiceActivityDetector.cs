@@ -21,21 +21,30 @@ public sealed class WebRtcVoiceActivityDetector : IVoiceActivityDetector, IDispo
 
     public WebRtcVoiceActivityDetector(int aggressiveness = 2)
     {
-        // TODO 1: clamp `aggressiveness` to 0..3, then map it to OperatingMode:
-        //         0 => HighQuality, 1 => LowBitrate, 2 => Aggressive, 3 => VeryAggressive.
-        //         Higher = quicker to call borderline audio "not speech" (fewer false barge-ins,
-        //         but can clip a soft talker). 2 is the usual starting point.
+        var operatingMode = OperatingMode.Aggressive;
+        switch (aggressiveness)
+        {
+            case 0:
+                operatingMode = OperatingMode.HighQuality;
+                break;
+            case 1:
+                operatingMode = OperatingMode.LowBitrate;
+                break;
+            case 2:
+                operatingMode = OperatingMode.Aggressive;
+                break;
+            case 3:
+                operatingMode = OperatingMode.VeryAggressive;
+                break;
+            default:
+                operatingMode = OperatingMode.Aggressive;
+                break;
+        }
 
-        //
-        // TODO 2: _vad = new WebRtcVad();  then LOCK it to our format — these two lines are the
-        //         whole reason WebRTC fits with zero buffering:
-        //             _vad.SampleRate  = SampleRate.Is8kHz;   // == AudioFormat.Telephony
-        //             _vad.FrameLength = FrameLength.Is20ms;  // == 160 samples / 320 bytes
-        //         and set _vad.OperatingMode = <mapped mode from TODO 1>.
         _vad = new WebRtcVad();
         _vad.SampleRate = SampleRate.Is8kHz;
         _vad.FrameLength = FrameLength.Is20ms;
-        _vad.OperatingMode = OperatingMode.Aggressive;
+        _vad.OperatingMode = operatingMode;
 
         Console.WriteLine($"[vad] WebRtc mode={_vad.OperatingMode} 8kHz/20ms");
     }

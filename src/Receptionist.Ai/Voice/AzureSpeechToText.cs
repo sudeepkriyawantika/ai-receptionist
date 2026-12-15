@@ -79,7 +79,8 @@ public sealed class AzureSpeechToText : ISpeechToText, IAsyncDisposable
                 _vadSeq++; _vadWin++; if (speech) _vadWinSpeech++;
                 if (_vadWin >= 50)                              // 50 frames x 20ms = 1 second
                 {
-                    VoiceTrace.Line($"[vad] {_vadWinSpeech}/50 speech  inSegment={_inSegment}");
+                    if (_inSegment || _vadWinSpeech > 0)        // skip the idle-silence 0/50 windows
+                        VoiceTrace.Line($"[vad] {_vadWinSpeech}/50 speech  inSegment={_inSegment}");
                     _vadWin = 0; _vadWinSpeech = 0;
                 }
                 if (evt != TurnEvent.None)

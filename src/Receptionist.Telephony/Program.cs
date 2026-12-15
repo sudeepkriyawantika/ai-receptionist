@@ -10,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var app = builder.Build();
 app.UseWebSockets();
+//Receptionist.Ai.Voice.VoiceTrace.Enabled = true;
 
 // ── Configuration ────────────────────────────────────────────────────────────
 IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
@@ -50,7 +51,7 @@ app.MapPost("/incoming-call", async (HttpRequest request) =>
 
     string host = request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? request.Host.Value;
     //string twiml = $"""<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/media"/></Connect></Response>""";
-    string twiml = $"""<?xml version="1.0" encoding="UTF-8"?><Response><Say>Connecting stream</Say><Connect><Stream url="wss://{host}/media" statusCallback="https://{host}/stream-status" statusCallbackMethod="POST"/></Connect><Say>Connected stream</Say></Response>""";
+    string twiml = $"""<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/media" statusCallback="https://{host}/stream-status" statusCallbackMethod="POST"/></Connect></Response>""";
 
     //string twiml = $"""
     //<?xml version="1.0" encoding="UTF-8"?>

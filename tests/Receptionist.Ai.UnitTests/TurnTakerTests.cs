@@ -51,16 +51,72 @@ public class TurnTakerTests
         Assert.Equal(TurnEvent.SpeechEnded, events[2]);    // fires on the 3rd
     }
 
-    [Fact]  // T4: THE HANGOVER. A pause shorter than endSilenceFrames must NOT end the turn —
-            // one speech frame resets the silence run, so a natural mid-sentence breath survives.
-    public void ShortSilenceGap_DoesNotEndTurn()
+    // ── The flicker-debounce behaviour (step-4 telephony fix) ────────────────────
+
+    [Fact]  // Was ShortSilenceGap_DoesNotEndTurn. After the fix, a SINGLE speech frame in the
+            // trailing silence is NOISE, not a resumed turn — the endpoint must still fire.
+    public void IsolatedFlicker_DoesNotSaveTheTurn()
     {
-        var t = New();
+        // reTriggerFrames: 3 (the default) => one stray speech frame is "isolated".
+        var t = new TurnTaker(startFrames: 2, endSilenceFrames: 3, reTriggerFrames: 3);
         Drive(t, true, true);                              // in speech
-        // 2 silence (run=2, not yet 3), then 1 speech (run resets to 0), then 2 silence (run=2 again):
+
+        // silence, silence, ONE flicker speech, silence:
+        // silenceRun climbs 1,2 -> the flicker is swallowed (run stays 2) -> 3 ⇒ endpoint.
+        var events = Drive(t, false, false, true, false);
+
+        // This is the exact sequence the OLD test said must NOT end — the assertion flips.
+        Assert.Contains(TurnEvent.SpeechEnded, events);
+    }
+
+    [Fact]  // Sustained speech (>= reTriggerFrames consecutive) = the caller really resumed:
+            // the pending endpoint is cancelled and the turn stays alive.
+    public void SustainedSpeech_CancelsPendingEndpoint()
+    {
+        // reTriggerFrames: 2 => two CONSECUTIVE speech frames re-trigger "talking".
+        var t = new TurnTaker(startFrames: 2, endSilenceFrames: 4, reTriggerFrames: 2);
+        Drive(t, true, true);                              // in speech
+
+        // 3 silence (run=3, not yet 4), then speech, speech:
+        // 1st speech is isolated (run stays 3); 2nd hits reTrigger ⇒ silenceRun -> 0.
+        var sustained = Drive(t, false, false, false, true, true);
+        Assert.DoesNotContain(TurnEvent.SpeechEnded, sustained);
+
+        // Prove the turn is genuinely still live: a fresh full silence run NOW endpoints.
+        var ending = Drive(t, false, false, false, false);
+        Assert.Contains(TurnEvent.SpeechEnded, ending);
+    }
+
+    [Fact]  // A silence frame breaks the re-trigger run, so speech must be CONSECUTIVE to count.
+            // Scattered speech never reaches reTrigger -> the turn still ends.
+    public void FlickerMustBeConsecutive_SilenceBreaksTheReTriggerRun()
+    {
+        var t = new TurnTaker(startFrames: 2, endSilenceFrames: 3, reTriggerFrames: 2);
+        Drive(t, true, true);                              // in speech
+
+        // speech, silence, speech, silence, silence:
+        // each lone speech sets _reSpeechRun=1, the next silence resets it to 0,
+        // so reTrigger(2) is never reached and silenceRun reaches 3 on the last frame.
+        var events = Drive(t, true, false, true, false, false);
+        Assert.Contains(TurnEvent.SpeechEnded, events);
+    }
+
+    [Fact]  // Characterisation: reTriggerFrames:1 == the OLD hangover rule — ANY single speech
+            // frame resets the silence run. Proves the new code is a GENERALISATION, with the
+            // old behaviour as the special case reTrigger=1. (Identical to the deleted test.)
+    public void ReTriggerOne_ReproducesOldHangover()
+    {
+        var t = new TurnTaker(startFrames: 2, endSilenceFrames: 3, reTriggerFrames: 1);
+        Drive(t, true, true);                              // in speech
+
+        // The OLD T4 sequence: silence, silence, speech, silence, silence.
+        // With reTrigger=1 the lone speech immediately hits reTrigger ⇒ silenceRun -> 0,
+        // so the run never reaches 3.
         var events = Drive(t, false, false, true, false, false);
         Assert.DoesNotContain(TurnEvent.SpeechEnded, events);
     }
+
+    // ── End-to-end ───────────────────────────────────────────────────────────────
 
     [Fact]  // Full cycle: the machine self-resets, so a second turn starts cleanly after the first ends.
     public void TwoTurns_InOneConversation()

@@ -7,6 +7,11 @@
       "agentName": "Sarah",
       "location": "South Orange, New Jersey",
       "timeZoneId": "America/New_York",
+      "businessHours": {
+        "open": "09:00",
+        "close": "17:00",
+        "openDays": [ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday" ]
+      },
       "toneInstructions": "Warm, calm, unhurried, and empathetic. Reassure anxious families without rushing.",
       "serviceArea": "Essex, Union, Bergen, Morris, Passaic, Hudson, and Middlesex counties in New Jersey only",
       "services": [
@@ -52,6 +57,11 @@
       "agentName": "Max",
       "location": "Montclair, New Jersey",
       "timeZoneId": "America/New_York",
+      "businessHours": {
+        "open": "07:00",
+        "close": "18:00",
+        "openDays": [ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" ]
+      },
       "toneInstructions": "Friendly, brisk, and efficient. Get drivers the facts and back on the road — no fluff.",
       "serviceArea": "the greater Montclair area; walk-ins welcome for quick service",
       "services": [

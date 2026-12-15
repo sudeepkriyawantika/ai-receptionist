@@ -29,6 +29,12 @@ public static class JsonTenantLoader
                 AgentName: entry.AgentName,
                 Location: entry.Location,
                 TimeZoneId: entry.TimeZoneId,
+                BusinessHours: new BusinessHours(
+                       TimeOnly.Parse(entry.BusinessHours.Open),
+                       TimeOnly.Parse(entry.BusinessHours.Close),
+                       entry.BusinessHours.OpenDays
+                           .Select(d => Enum.Parse<DayOfWeek>(d, ignoreCase: true))
+                           .ToHashSet()),
                 ToneInstructions: entry.ToneInstructions,
                 ServiceArea: entry.ServiceArea,
                 Services: entry.Services.Select(s => new TenantServiceInfo(
@@ -67,6 +73,7 @@ public static class JsonTenantLoader
         public string OffTopicReply { get; set; } = "";
         public string PromptAdditions { get; set; } = "";
         public List<string> Faq { get; set; } = [];
+        public BusinessHoursEntry BusinessHours { get; set; } = new();
     }
 
     private sealed class ServiceEntry
@@ -76,5 +83,12 @@ public static class JsonTenantLoader
         public string Description { get; set; } = "";
         public int DurationMinutes { get; set; }
         public string? PriceInfo { get; set; }
+    }
+
+    public sealed class BusinessHoursEntry
+    { 
+        public string Open { get; set; } = ""; 
+        public string Close { get; set; } = ""; 
+        public string[] OpenDays { get; set; } = []; 
     }
 }

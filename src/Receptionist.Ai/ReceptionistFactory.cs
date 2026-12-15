@@ -17,14 +17,16 @@ public sealed class ReceptionistFactory
     private readonly IEmbeddingCache _embeddingCache;
     private readonly AzureOpenAiOptions _cfg;
     private readonly Func<TenantPromptContext, IBookingStore> _storeFactory;
+    private readonly Func<TenantPromptContext, ICalendarProvider> _calendarFactory;
 
-    public ReceptionistFactory(IPromptBuilder promptBuilder, IEmbeddingClient embeddings, IEmbeddingCache embeddingCache, AzureOpenAiOptions cfg, Func<TenantPromptContext, IBookingStore> storeFactory)
+    public ReceptionistFactory(IPromptBuilder promptBuilder, IEmbeddingClient embeddings, IEmbeddingCache embeddingCache, AzureOpenAiOptions cfg, Func<TenantPromptContext, IBookingStore> storeFactory, Func<TenantPromptContext, ICalendarProvider>? calendarFactory = null)
     {
         _promptBuilder = promptBuilder;
         _embeddings = embeddings;
         _embeddingCache = embeddingCache;
         _cfg = cfg;
         _storeFactory = storeFactory;
+        _calendarFactory = calendarFactory ?? (_ => new FakeCalendarProvider());
     }
 
     // Build ONE isolated receptionist for ONE tenant. This is the Program wiring you already
@@ -37,8 +39,12 @@ public sealed class ReceptionistFactory
 
         // 2. THIS tenant's OWN calendar
         //    (Separate instance per tenant = isolation. Tenant A's holds never touch tenant B's.)
+        //var bookingStore = _storeFactory(tenant);
+        //var calendar = new Calendar(bookingStore);
+
+        var tenantZone = TimeZoneInfo.FindSystemTimeZoneById(tenant.TimeZoneId);
         var bookingStore = _storeFactory(tenant);
-        var calendar = new Calendar(bookingStore);
+        var calendar = new Calendar(bookingStore, tenant.BusinessHours, calendar: _calendarFactory(tenant), trace: Console.WriteLine, businessTimeZone: tenantZone);
 
         // 3. THIS tenant's OWN knowledge base
         var knowledge = await new KnowledgeBase(_embeddings, _embeddingCache).BuildAsync(faq, Console.WriteLine, ct);

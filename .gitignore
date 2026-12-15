@@ -3,3 +3,5 @@ graft/
 obj/
 bin/
 .vs/
+/google_client_secret.json
+google_token_store/

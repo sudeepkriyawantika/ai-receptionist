@@ -55,10 +55,23 @@ public sealed class PromptBuilder : IPromptBuilder
             CurrentLocalTime = formattedLocalTime,
             ToneInstructions = tenant.ToneInstructions,
             ServiceArea = tenant.ServiceArea,
+            BusinessHours = FormatBusinessHours(tenant.BusinessHours),
             Services = tenant.Services,
             ForbiddenTopics = tenant.ForbiddenTopics,
             PromptAdditions = tenant.PromptAdditions
         });
         return renderedPrompt;
+    }
+
+    private static string FormatBusinessHours(BusinessHours h)
+    {
+        // order the open days MONDAY-first, then join their names, then append the hours.
+        //   GOTCHA: DayOfWeek has Sunday = 0, Monday = 1 ... Saturday = 6, so a naive sort puts
+        //   Sunday first. Remap to a Monday-first key:
+        static int Order(DayOfWeek d) => ((int)d + 6) % 7;   // Mon=0 ... Sun=6
+        var days = h.OpenDays.OrderBy(Order).Select(d => d.ToString());
+        var open = h.Open.ToString("h:mm tt");    // 09:00 -> "9:00 AM"
+        var close = h.Close.ToString("h:mm tt");   // 17:00 -> "5:00 PM"
+        return $"{string.Join(", ", days)}, {open} to {close}";
     }
 }
