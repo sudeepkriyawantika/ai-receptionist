@@ -10,4 +10,5 @@ public sealed class BookingRow
     public DateTime EndUtc { get; set; }
     public string CallerName { get; set; } = "";
     public string CallerPhone { get; set; } = "";
+    public string? ExternalEventId { get; set; }
 }

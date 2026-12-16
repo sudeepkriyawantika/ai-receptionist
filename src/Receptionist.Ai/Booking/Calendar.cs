@@ -78,7 +78,10 @@ public sealed class Calendar
 
         // Resolve the tenant-local business window ONCE, use it for BOTH free/busy and candidates:
         var (openUtc, closeUtc) = BusinessWindowUtc(date);
-        IReadOnlyList<BusyInterval> busy = await _calendar.GetBusyAsync(openUtc, closeUtc, ct);
+        
+        //IReadOnlyList<BusyInterval> busy = await _calendar.GetBusyAsync(openUtc, closeUtc, ct);
+        IReadOnlyList<BusyInterval> busy = await SafeGetBusyAsync(openUtc, closeUtc, ct);
+
         var candidates = GenerateCandidates(serviceId, openUtc, closeUtc, durationMinutes);
 
         lock (_gate)
@@ -135,7 +138,9 @@ public sealed class Calendar
         // TODO 1: re-check the OWNER'S calendar at hold time (doc: "free/busy check at hold time").
         //   The owner may have blocked this time in their own app since we offered it.
         //   Fetch busy for the slot's OWN window and fail on overlap (same half-open test as sub-step 1):
-        var busy = await _calendar.GetBusyAsync(slot.StartUtc, slot.EndUtc, ct);
+        //var busy = await _calendar.GetBusyAsync(slot.StartUtc, slot.EndUtc, ct);
+        var busy = await SafeGetBusyAsync(slot.StartUtc, slot.EndUtc, ct);
+
         if (busy.Any(b => slot.StartUtc < b.EndUtc && b.StartUtc < slot.EndUtc))
             return HoldResult.Fail("slot_taken");
 
@@ -181,8 +186,8 @@ public sealed class Calendar
         {
             var evt = new CalendarEvent(slot.ServiceId, slot.StartUtc, slot.EndUtc, callerName, callerPhone);
             var externalId = await _calendar.CreateEventAsync(evt, ct);
+            await _store.SetExternalEventIdAsync(confirmationId, externalId, ct);   // best-effort, same catch covers it
             _trace($"[calendar] event {externalId} mirrored for {confirmationId}");
-            // later sub-step: persist externalId on the Booking (needs a migration) for cancel / reconcile
         }
         catch (Exception ex)
         {
@@ -215,5 +220,18 @@ public sealed class Calendar
         var openUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localOpen, _businessTimeZone));
         var closeUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localClose, _businessTimeZone));
         return (openUtc, closeUtc);
+    }
+
+    private async Task<IReadOnlyList<BusyInterval>> SafeGetBusyAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct)
+    {
+        try
+        {
+            return await _calendar.GetBusyAsync(fromUtc, toUtc, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _trace($"[calendar] free/busy read failed, degrading to our-bookings-only: {ex.Message}");
+            return Array.Empty<BusyInterval>();
+        }
     }
 }

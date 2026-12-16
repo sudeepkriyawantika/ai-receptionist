@@ -32,4 +32,15 @@ public sealed class InMemoryBookingStore : IBookingStore
             return Task.FromResult(true);
         }
     }
+
+    public Task SetExternalEventIdAsync(string confirmationId, string externalEventId, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            var match = _bookings.FirstOrDefault(kvp => kvp.Value.ConfirmationId == confirmationId);
+            if (match.Value is not null)   // Booking is a record CLASS → default KVP has Value == null = "not found"
+                _bookings[match.Key] = match.Value with { ExternalEventId = externalEventId };
+            return Task.CompletedTask;
+        }
+    }
 }

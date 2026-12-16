@@ -20,14 +20,13 @@ public sealed class SqlBookingStore : IBookingStore
 
         var dayStart = DateTime.SpecifyKind(dateUtc.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
         var dayEnd = dayStart.AddDays(1);
-        
+
         var rows = await db.Bookings
             .Where(b => b.TenantId == _tenantId && b.ServiceId == serviceId && b.StartUtc >= dayStart && b.StartUtc < dayEnd)
             .ToListAsync(ct);
         
-        return rows.Select(r => new Booking(r.ConfirmationId, r.ServiceId,
-            new DateTimeOffset(r.StartUtc, TimeSpan.Zero),
-            new DateTimeOffset(r.EndUtc, TimeSpan.Zero), r.CallerName, r.CallerPhone)).ToList();
+        return rows.Select(r => new Booking(r.ConfirmationId, r.ServiceId, new DateTimeOffset(r.StartUtc, TimeSpan.Zero),
+            new DateTimeOffset(r.EndUtc, TimeSpan.Zero), r.CallerName, r.CallerPhone, r.ExternalEventId)).ToList();
     }
 
     public async Task<bool> TryAddBookingAsync(Booking booking, CancellationToken ct)
@@ -44,9 +43,9 @@ public sealed class SqlBookingStore : IBookingStore
             CallerName = booking.CallerName,
             CallerPhone = booking.CallerPhone
         };
-        
+
         db.Bookings.Add(row);
-        
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -56,5 +55,19 @@ public sealed class SqlBookingStore : IBookingStore
         {
             return false;
         }
+    }
+
+    public async Task SetExternalEventIdAsync(string confirmationId, string externalEventId, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+
+        var row = db.Bookings.Where(x => x.TenantId.Equals(_tenantId) && x.ConfirmationId.Equals(confirmationId)).FirstOrDefault();
+        if (row is null)
+        {
+            return;
+        }
+
+        row.ExternalEventId = externalEventId;
+        await db.SaveChangesAsync(ct);
     }
 }

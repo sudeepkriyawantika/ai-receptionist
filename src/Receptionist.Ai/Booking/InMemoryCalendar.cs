@@ -2,7 +2,8 @@
 
 // A confirmed booking. Server-owned — the model never constructs one of these,
 // it only ever receives a ConfirmationId back.
-public sealed record Booking(string ConfirmationId, string ServiceId, DateTimeOffset StartUtc, DateTimeOffset EndUtc, string CallerName, string CallerPhone);
+public sealed record Booking(string ConfirmationId, string ServiceId, DateTimeOffset StartUtc, DateTimeOffset EndUtc, 
+    string CallerName, string CallerPhone, string? ExternalEventId = null);
 
 // Outcome of asking to hold a slot: either a HoldId + expiry, or a reason string.
 public sealed record HoldResult(bool Success, string? HoldId, DateTimeOffset? ExpiresUtc, string? Error)

@@ -9,4 +9,6 @@ public interface IBookingStore
     Task<IReadOnlyList<Booking>> GetBookingsForDateAsync(string serviceId, DateOnly dateUtc, CancellationToken ct);
 
     Task<bool> TryAddBookingAsync(Booking booking, CancellationToken ct);
+
+    Task SetExternalEventIdAsync(string confirmationId, string externalEventId, CancellationToken ct);
 }

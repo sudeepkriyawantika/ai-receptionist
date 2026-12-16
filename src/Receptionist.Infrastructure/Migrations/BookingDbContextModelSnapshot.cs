@@ -15,7 +15,7 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215210357_AddCalendarTokens";
+    public override string LastMigrationId => "20261216113333_AddBookingExternalEventId";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -76,6 +76,9 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("EndUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ExternalEventId")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("ServiceId")
