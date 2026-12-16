@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Receptionist.Abstractions;
 using Receptionist.Ai;
+using Receptionist.Ai.CallControl;
 using Receptionist.Ai.Voice;
 using Receptionist.Infrastructure;
 using Receptionist.Telephony;
@@ -16,6 +17,9 @@ app.UseWebSockets();
 IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
 AzureOpenAiOptions cfg = configuration.GetSection("AzureOpenAI").Get<AzureOpenAiOptions>()
     ?? throw new InvalidOperationException("Missing AzureOpenAI configuration in user secrets.");
+
+TwilioOptions twilioCfg = configuration.GetSection("Twilio").Get<TwilioOptions>()
+    ?? throw new InvalidOperationException("Missing Twilio configuration in user secrets.");
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
@@ -35,7 +39,8 @@ var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
 var factory = new ReceptionistFactory(
     promptBuilder, embeddingClient, embeddingCache, cfg,
-    tenant => new SqlBookingStore(dbOptions, tenant.TenantId));
+    tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
+    transferFactory: _ => new AmbientCallTransfer());
 
 var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
 foreach (var tc in store.All)
@@ -89,6 +94,16 @@ app.Map("/media", async (HttpContext context) =>
     AzureSpeechOptions speechCfg = configuration.GetSection("AzureSpeech").Get<AzureSpeechOptions>()
         ?? throw new InvalidOperationException("Missing AzureSpeech configuration in user secrets.");
     var speechOptions = Options.Create(speechCfg);
+
+    // Per-call transfer target: re-point THIS call (media.CallSid) at the tenant's human line.
+    // Must be set BEFORE awaiting the loop so the AsyncLocal flows into the transfer tool.
+    // TODO 1: guard both inputs — a tenant with no TransferNumber, or a (shouldn't-happen) null
+    //   CallSid, means "can't transfer" -> leave the slot null so the proxy falls back to NoOp.
+    AmbientCallTransfer.Current.Value =
+        !string.IsNullOrWhiteSpace(activeConfig.TransferNumber) && media.CallSid is not null
+            ? new TwilioCallTransfer(twilioCfg.AccountSid, twilioCfg.AuthToken,
+                                     activeConfig.TransferNumber!, media.CallSid)
+            : null;
 
     //IVoiceActivityDetector vad = new EnergyVoiceActivityDetector(thresholdRms: 500);
     IVoiceActivityDetector vad = new WebRtcVoiceActivityDetector(aggressiveness: 3);

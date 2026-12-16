@@ -22,6 +22,7 @@ public sealed class TwilioMediaStream : IAudioInput, IAudioOutput
             new BoundedChannelOptions(50) { FullMode = BoundedChannelFullMode.DropOldest });
 
     private string? _streamSid;                 // from the "start" event; REQUIRED on every outbound msg
+    private string? _callSid;
     private readonly byte[] _frameBuf = new byte[AudioFormat.Telephony.BytesPerFrame];  // 320
     private int _frameFill;
 
@@ -32,6 +33,7 @@ public sealed class TwilioMediaStream : IAudioInput, IAudioOutput
 
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task StartedAsync => _started.Task;
+    public string? CallSid => _callSid;
 
     public TwilioMediaStream(WebSocket ws)
     {
@@ -83,7 +85,9 @@ public sealed class TwilioMediaStream : IAudioInput, IAudioOutput
         switch (root.GetProperty("event").GetString())
         {
             case "start":
-                _streamSid = root.GetProperty("start").GetProperty("streamSid").GetString();
+                var start = root.GetProperty("start");
+                _streamSid = start.GetProperty("streamSid").GetString();
+                _callSid = start.GetProperty("callSid").GetString();   // NEW — Twilio puts it here
                 _started.TrySetResult();
                 Console.WriteLine($"[ws] start sid={_streamSid}");
                 break;
