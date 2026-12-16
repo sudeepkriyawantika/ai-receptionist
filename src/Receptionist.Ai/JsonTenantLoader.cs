@@ -49,9 +49,10 @@ public static class JsonTenantLoader
                 PromptAdditions: entry.PromptAdditions
             );
             
-            return new TenantConfig(context, entry.Faq.ToArray(), entry.PhoneNumbers, 
-                entry.Calendar is null ? new Booking.CalendarConfig(Booking.CalendarProviderKind.None, null) 
-                : new Booking.CalendarConfig(Enum.Parse<CalendarProviderKind>(entry.Calendar.Provider, ignoreCase: true), entry.Calendar.CalendarId));
+            return new TenantConfig(context, entry.Faq.ToArray(), entry.PhoneNumbers,
+                entry.Calendar is null ? new CalendarConfig(CalendarProviderKind.None, null)
+                : new CalendarConfig(Enum.Parse<CalendarProviderKind>(entry.Calendar.Provider, ignoreCase: true), entry.Calendar.CalendarId), 
+                entry.TransferNumber);
         }).ToList();
         return new TenantStore(configs);
     }
@@ -79,6 +80,7 @@ public static class JsonTenantLoader
         public List<string> Faq { get; set; } = [];
         public BusinessHoursEntry BusinessHours { get; set; } = new();
         public CalendarEntry? Calendar { get; set; }
+        public string? TransferNumber { get; set; }
     }
 
     private sealed class ServiceEntry

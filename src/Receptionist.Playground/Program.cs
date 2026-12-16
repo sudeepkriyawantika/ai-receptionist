@@ -2,16 +2,17 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
-using Microsoft.Graph;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 using Receptionist.Abstractions;
 using Receptionist.Ai;
 using Receptionist.Ai.Booking;
+using Receptionist.Ai.CallControl;
 using Receptionist.Ai.Evaluation;
 using Receptionist.Ai.Voice;
 using Receptionist.Ai.Voice.Local;
 using Receptionist.Infrastructure;
+using Receptionist.Playground;
 
 // ── Configuration ────────────────────────────────────────────────────────────
 IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
@@ -97,9 +98,16 @@ foreach (var tc in store.All)
 // The factory's one-arg hook, now backed by the per-tenant dict (replaces the victory-only closure).
 Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant => providersByTenant[tenant.TenantId];
 
+// Call transfer factory
+Func<TenantPromptContext, ICallTransfer> transferFactory = tenant =>
+{
+    var num = store.Get(tenant.TenantId).TransferNumber;
+    return string.IsNullOrWhiteSpace(num) ? new NoOpCallTransfer() : new ConsoleCallTransfer(num);
+};
+
 var factory = new ReceptionistFactory(promptBuilder, embeddingClient, embeddingCache, cfg,
        tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
-       calendarFactory);
+       calendarFactory, transferFactory);
 
 var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
 foreach (var tc in store.All)

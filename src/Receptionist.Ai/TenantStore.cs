@@ -5,7 +5,7 @@ namespace Receptionist.Ai;
 
 // A tenant's static configuration: who they are + their knowledge passages.
 // (Soon this comes from JSON — for now Program builds it in code.)
-public sealed record TenantConfig(TenantPromptContext Tenant, string[] Faq, IReadOnlyList<string> PhoneNumbers, CalendarConfig Calendar);
+public sealed record TenantConfig(TenantPromptContext Tenant, string[] Faq, IReadOnlyList<string> PhoneNumbers, CalendarConfig Calendar, string? TransferNumber);
 
 // Every tenant the platform serves, keyed by TenantId.
 public sealed class TenantStore

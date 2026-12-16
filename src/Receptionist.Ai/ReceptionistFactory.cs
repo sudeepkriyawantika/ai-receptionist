@@ -3,10 +3,10 @@ using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 using Receptionist.Abstractions;
 using Receptionist.Ai.Booking;
+using Receptionist.Ai.CallControl;
 using Receptionist.Ai.Guardrails;
 using Receptionist.Ai.Knowledge;
 using Receptionist.Ai.Tools;
-using Receptionist.Ai.Voice;
 
 namespace Receptionist.Ai;
 
@@ -18,8 +18,12 @@ public sealed class ReceptionistFactory
     private readonly AzureOpenAiOptions _cfg;
     private readonly Func<TenantPromptContext, IBookingStore> _storeFactory;
     private readonly Func<TenantPromptContext, ICalendarProvider> _calendarFactory;
+    private readonly Func<TenantPromptContext, ICallTransfer> _transferFactory;
 
-    public ReceptionistFactory(IPromptBuilder promptBuilder, IEmbeddingClient embeddings, IEmbeddingCache embeddingCache, AzureOpenAiOptions cfg, Func<TenantPromptContext, IBookingStore> storeFactory, Func<TenantPromptContext, ICalendarProvider>? calendarFactory = null)
+    public ReceptionistFactory(IPromptBuilder promptBuilder, IEmbeddingClient embeddings, IEmbeddingCache embeddingCache, 
+        AzureOpenAiOptions cfg, Func<TenantPromptContext, IBookingStore> storeFactory, Func<TenantPromptContext, 
+            ICalendarProvider>? calendarFactory = null,
+        Func<TenantPromptContext, ICallTransfer>? transferFactory = null)
     {
         _promptBuilder = promptBuilder;
         _embeddings = embeddings;
@@ -27,6 +31,7 @@ public sealed class ReceptionistFactory
         _cfg = cfg;
         _storeFactory = storeFactory;
         _calendarFactory = calendarFactory ?? (_ => new FakeCalendarProvider());
+        _transferFactory = transferFactory ?? (_ => new NoOpCallTransfer());
     }
 
     // Build ONE isolated receptionist for ONE tenant. This is the Program wiring you already
@@ -61,6 +66,7 @@ public sealed class ReceptionistFactory
         var kernel = builder.Build();
         kernel.Plugins.AddFromObject(new BookingPlugin(tenant, calendar), "booking");
         kernel.Plugins.AddFromObject(new KnowledgePlugin(_embeddings, knowledge), "knowledge");
+        kernel.Plugins.AddFromObject(new CallControlPlugin(_transferFactory(tenant)), "call");
 
         // 5. Build this tenant's memory + guardrails from `tenant` + `chat`
         var chat = kernel.GetRequiredService<IChatCompletionService>();
