@@ -15,7 +15,7 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217110317_AddCallLog";
+    public override string LastMigrationId => "20261217125221_AddTenantConfig";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -130,6 +130,23 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "StartedUtc");
 
                 b.ToTable("CallLogs");
+            });
+
+        modelBuilder.Entity("Receptionist.Infrastructure.TenantConfigRow", b =>
+            {
+                b.Property<string>("TenantId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Json")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("TenantId");
+
+                b.ToTable("TenantConfigs");
             });
 #pragma warning restore 612, 618
     }

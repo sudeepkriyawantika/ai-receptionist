@@ -11,7 +11,7 @@ public sealed class DesignTimeBookingDbContextFactory : IDesignTimeDbContextFact
     public BookingDbContext CreateDbContext(string[] args)
     {
         var options = new DbContextOptionsBuilder<BookingDbContext>()
-            .UseSqlite("Data Source=bookings.db")
+            .UseSqlite(ReceptionistPaths.ConnectionString)
             .Options;
         return new BookingDbContext(options);
     }

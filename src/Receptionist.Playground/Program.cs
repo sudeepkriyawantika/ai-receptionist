@@ -25,20 +25,24 @@ using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
 
 var dbOptions = new DbContextOptionsBuilder<BookingDbContext>()
-    .UseSqlite($"Data Source={Path.Combine(AppContext.BaseDirectory, "bookings.db")}")   // BaseDirectory, same lesson as tenants.json
+    .UseSqlite(ReceptionistPaths.ConnectionString)  // BaseDirectory, same lesson as tenants.json
     .Options;
 
 // ── Build one isolated agent per tenant, all through the one factory ──────────
-var store = JsonTenantLoader.Load("tenants.json");
-
 await using (var db = new BookingDbContext(dbOptions))
     await db.Database.MigrateAsync(cts.Token);
+
+var store = new TenantStore(
+    await new SqlTenantConfigStore(dbOptions).LoadAllAsync(cts.Token));
+
+//await using (var db = new BookingDbContext(dbOptions))
+//    await db.Database.MigrateAsync(cts.Token);
 
 IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
 var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
 
-var keyRing = new DirectoryInfo(Path.Combine(AppContext.BaseDirectory, "dp_keys"));
+var keyRing = new DirectoryInfo(ReceptionistPaths.DataProtectionKeyDir);
 var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
 var tokenStore = new SqlCalendarTokenStore(dbOptions, protector);
 
@@ -326,6 +330,17 @@ if (args.Contains("--graph-sql-test"))
     Console.WriteLine($"Busy windows today: {busy.Count}");
     foreach (var b in busy) Console.WriteLine($"  {b.StartUtc:HH:mm}-{b.EndUtc:HH:mm} UTC");
     return;
+}
+
+if (args.Contains("--seed-tenants"))
+{
+    var cfgStore = new SqlTenantConfigStore(dbOptions);
+    foreach (var entry in JsonTenantLoader.ReadEntries("tenants.json"))
+    {
+        await cfgStore.UpsertAsync(entry, cts.Token);
+        Console.WriteLine($"[seed] {entry.TenantId}");
+    }
+    return;   // seed-and-exit; don't also boot the host
 }
 
 

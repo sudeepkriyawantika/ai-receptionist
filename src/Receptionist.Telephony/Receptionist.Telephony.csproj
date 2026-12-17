@@ -11,6 +11,7 @@
     <PackageReference Include="WebRtcVadSharp" Version="1.3.2" GeneratePathProperty="true" />
     <!-- Likely transitive via Infrastructure; explicit to be safe (UseSqlite / DbContextOptionsBuilder). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="11.*" />
   </ItemGroup>
 
   <ItemGroup>
@@ -18,6 +19,9 @@
     <Content Include="..\Receptionist.Playground\tenants.json" Link="tenants.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <None Include="..\..\google_client_secret.json" Link="google_client_secret.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>

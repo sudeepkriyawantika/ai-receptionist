@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Receptionist.Abstractions;
 using Receptionist.Ai;
+using Receptionist.Ai.Booking;
 using Receptionist.Ai.CallControl;
 using Receptionist.Ai.CallLog;
 using Receptionist.Ai.Voice;
@@ -26,22 +28,75 @@ using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
 
 var dbOptions = new DbContextOptionsBuilder<BookingDbContext>()
-    .UseSqlite($"Data Source={Path.Combine(AppContext.BaseDirectory, "bookings.db")}")   // BaseDirectory, same lesson as tenants.json
+    .UseSqlite(ReceptionistPaths.ConnectionString)   // BaseDirectory, same lesson as tenants.json
     .Options;
 
 // ── Build one isolated agent per tenant, all through the one factory ──────────
-var store = JsonTenantLoader.Load("tenants.json");
-
 await using (var db = new BookingDbContext(dbOptions))
     await db.Database.MigrateAsync(cts.Token);
+
+var store = new TenantStore(
+    await new SqlTenantConfigStore(dbOptions).LoadAllAsync(cts.Token));
+
+// Pilot safety: an unseeded shared db means every call is unroutable — fail loud at boot.
+if (!store.All.Any())
+    throw new InvalidOperationException(
+        "No tenants in SQL. Seed first: run the Playground with --seed-tenants.");
+
+//await using (var db = new BookingDbContext(dbOptions))
+//    await db.Database.MigrateAsync(cts.Token);
 
 IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
 var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
 var callLogStore = new SqlCallLogStore(dbOptions);
+
+// ── Per-tenant calendar token store (SAME key-ring + SAME purpose string as onboarding) ──
+var keyRing = new DirectoryInfo(ReceptionistPaths.DataProtectionKeyDir);
+var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
+var tokenStore = new SqlCalendarTokenStore(dbOptions, protector);
+var graphCfg = configuration.GetSection("Graph");
+
+// Build each tenant's REAL provider from its config + SQL token. Onboarding already happened;
+// we only READ silently here. Not-onboarded / Provider=None degrades to Fake — startup NEVER
+// blocks on a browser. (Lifted from Playground's proven composition.)
+async Task<ICalendarProvider> BuildProviderAsync(TenantConfig tc)
+{
+    var tenantId = tc.Tenant.TenantId;
+    switch (tc.Calendar.Provider)
+    {
+        case CalendarProviderKind.Google:
+            var ds = new SqlGoogleDataStore(tokenStore, tenantId);
+            var secretPath = Path.Combine(AppContext.BaseDirectory, "google_client_secret.json");
+            var svc = await GoogleCalendarAuth.TryCreateServiceFromStoreAsync(secretPath, ds, tenantId, cts.Token);
+            if (svc is null)
+            {
+                Console.WriteLine($"[calendar] {tenantId}: Google not onboarded -> Fake");
+                return new FakeCalendarProvider();
+            }
+            return new GoogleCalendarProvider(svc, tc.Calendar.CalendarId ?? "primary");
+
+        case CalendarProviderKind.Graph:
+            // LAZY — no token fetched until first GetBusy (fails loud if not onboarded), safe to build here.
+            var client = GraphCalendarAuth.CreateClientFromStore(
+                             graphCfg["ClientId"]!, graphCfg["TenantId"]!, tokenStore, tenantId);
+            return new GraphCalendarProvider(client, tc.Calendar.CalendarId!);
+
+        default:
+            return new FakeCalendarProvider();   // Provider=None
+    }
+}
+
+var providersByTenant = new Dictionary<string, ICalendarProvider>(StringComparer.OrdinalIgnoreCase);
+foreach (var tc in store.All)
+    providersByTenant[tc.Tenant.TenantId] = await BuildProviderAsync(tc);
+
+Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant => providersByTenant[tenant.TenantId];
+
 var factory = new ReceptionistFactory(
     promptBuilder, embeddingClient, embeddingCache, cfg,
     tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
+    calendarFactory,                                    // ADD — was defaulting to null -> Fake
     transferFactory: _ => new AmbientCallTransfer());
 
 var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);

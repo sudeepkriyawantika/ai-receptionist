@@ -13,6 +13,8 @@ public sealed class BookingDbContext : DbContext
 
     public DbSet<CallLogRow> CallLogs => Set<CallLogRow>();
 
+    public DbSet<TenantConfigRow> TenantConfigs => Set<TenantConfigRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var b = modelBuilder.Entity<BookingRow>();
@@ -26,5 +28,7 @@ public sealed class BookingDbContext : DbContext
         var c = modelBuilder.Entity<CallLogRow>();
         c.HasKey(x => x.CallId);
         c.HasIndex(x => new { x.TenantId, x.StartedUtc });
+
+        modelBuilder.Entity<TenantConfigRow>().HasKey(x => x.TenantId);
     }
 }
