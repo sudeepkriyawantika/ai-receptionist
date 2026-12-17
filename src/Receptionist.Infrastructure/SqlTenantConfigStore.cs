@@ -51,4 +51,24 @@ public sealed class SqlTenantConfigStore : ITenantConfigStore
         }
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task<TenantEntry?> GetEntryAsync(string tenantId, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+
+        // TODO 1: find the row — await db.TenantConfigs
+        //           .FirstOrDefaultAsync(x => x.TenantId == tenantId, ct);
+        //         Plain `==` (translates to SQL) — same lesson as the call-log StringComparison trap.
+        var row = await db.TenantConfigs.FirstOrDefaultAsync(x => x.TenantId == tenantId, ct);
+        if (row is null)
+            return null;
+
+        // TODO 2: no row -> return null (the page turns that into a 404).
+
+        // TODO 3: deserialize row.Json -> TenantEntry using the SAME static `Json` options this class
+        //         already holds (PropertyNameCaseInsensitive — the blob must round-trip identically).
+        //         If it deserializes to null, throw naming the tenantId — the corrupt-row contract
+        //         LoadAllAsync already uses.
+        return JsonSerializer.Deserialize<TenantEntry>(row.Json);
+    }
 }

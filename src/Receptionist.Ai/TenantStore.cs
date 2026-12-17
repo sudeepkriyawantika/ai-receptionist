@@ -40,7 +40,7 @@ public sealed class TenantStore
     // Carriers and callers format numbers every which way; canonicalize both sides before
     // comparing. (Real systems use E.164 + a library like libphonenumber — this is a crude
     // US-only canonical: keep digits, drop a leading country-code '1'.)
-    private static string Normalize(string phone)
+    public static string Normalize(string phone)
     {
         var digits = new string(phone.Where(char.IsDigit).ToArray());
         return digits.Length == 11 && digits[0] == '1' ? digits[1..] : digits;

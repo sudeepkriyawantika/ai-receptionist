@@ -28,4 +28,25 @@ public sealed class SqlCallLogStore : ICallLogStore
         db.CallLogs.Add(callLogRow);
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task<IReadOnlyList<CallLogEntry>> ListByTenantAsync(
+    string tenantId, int limit, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+
+        var rows = await db.CallLogs
+            .Where(x => x.TenantId == tenantId)              // FIX A: == translates; .Equals(…, StringComparison) does NOT
+            .OrderByDescending(x => x.EndedUtc)
+            .Take(limit)
+            .ToListAsync(ct);                                // FIX C: async + honors the token
+
+        return rows.Select(row => new CallLogEntry(
+            CallId: row.CallId,
+            TenantId: row.TenantId,
+            StartedUtc: new DateTimeOffset(DateTime.SpecifyKind(row.StartedUtc, DateTimeKind.Utc)),  // FIX B
+            EndedUtc: new DateTimeOffset(DateTime.SpecifyKind(row.EndedUtc, DateTimeKind.Utc)),   // FIX B
+            Outcome: Enum.Parse<CallOutcome>(row.Outcome, ignoreCase: true),
+            ConfirmationId: row.ConfirmationId,
+            CallerPhone: row.CallerPhone)).ToList();
+    }
 }

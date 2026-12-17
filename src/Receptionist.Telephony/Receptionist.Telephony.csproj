@@ -27,10 +27,7 @@
   <ItemGroup>
     <!-- Same native-lib fix as Playground: WebRtcVadSharp's AfterBuild copy never reaches here,
          so the win-x64 native DLL must be copied explicitly or it's a runtime DllNotFoundException. -->
-    <None Include="$(PkgWebRtcVadSharp)\build\win-x64\native\WebRtcVad.dll"
-          Link="WebRtcVad.dll"
-          CopyToOutputDirectory="PreserveNewest"
-          Visible="false" />
+    <None Include="$(PkgWebRtcVadSharp)\build\win-x64\native\WebRtcVad.dll" Link="WebRtcVad.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <PropertyGroup>

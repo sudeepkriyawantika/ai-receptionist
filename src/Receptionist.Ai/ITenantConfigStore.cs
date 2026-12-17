@@ -7,4 +7,6 @@ public interface ITenantConfigStore
 
     // Write side — the seed (and later the portal). Takes the DTO you edit/seed from.
     Task UpsertAsync(TenantEntry entry, CancellationToken ct);
+
+    Task<TenantEntry?> GetEntryAsync(string tenantId, CancellationToken ct);
 }

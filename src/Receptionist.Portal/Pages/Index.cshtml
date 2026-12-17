@@ -1,0 +1,42 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Tenants";
+}
+
+<div class="page-head row">
+    <div>
+        <h1>Tenants</h1>
+        <div class="sub">@Model.Tenants.Count tenant@(Model.Tenants.Count == 1 ? "" : "s")</div>
+    </div>
+    <a class="btn" asp-page="Onboard">+ New tenant</a>
+</div>
+
+<div class="card">
+    @if (Model.Tenants.Count == 0)
+    {
+        <div class="empty">No tenants yet — create one.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Business</th><th>Tenant ID</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var t in Model.Tenants)
+                {
+                    <tr>
+                        <td>@t.Tenant.BusinessName</td>
+                        <td><span class="mono">@t.Tenant.TenantId</span></td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <a asp-page="Config" asp-route-tenantId="@t.Tenant.TenantId">Edit</a>
+                            <span style="color:var(--border); margin:0 .4rem;">·</span>
+                            <a asp-page="Calls" asp-route-tenantId="@t.Tenant.TenantId">Calls</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>

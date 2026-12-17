@@ -1,0 +1,57 @@
+﻿@page
+@model OnboardModel
+@{
+    ViewData["Title"] = "New tenant";
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    New tenant
+</div>
+
+<div class="page-head">
+    <h1>New tenant</h1>
+    <div class="sub">Create the tenant now; set hours, services, and calendar on the next screen.</div>
+</div>
+
+<form method="post">
+    <div asp-validation-summary="ModelOnly" class="errors"></div>
+
+    <div class="card">
+        <h2>Identity</h2>
+
+        <div class="field">
+            <label asp-for="Form.BusinessName">Business name</label>
+            <input asp-for="Form.BusinessName" placeholder="Joe's Plumbing" />
+            <span asp-validation-for="Form.BusinessName"></span>
+            <div class="hint">The tenant handle is generated from this — e.g. <span class="mono">joes-plumbing</span>.</div>
+        </div>
+
+        <div class="field">
+            <label asp-for="Form.AgentName">Agent name</label>
+            <input asp-for="Form.AgentName" placeholder="Sarah" />
+            <span asp-validation-for="Form.AgentName"></span>
+            <div class="hint">How the receptionist introduces itself on calls.</div>
+        </div>
+
+        <div class="field">
+            <label asp-for="Form.TimeZoneId">Time zone</label>
+            <input asp-for="Form.TimeZoneId" placeholder="America/New_York" />
+            <span asp-validation-for="Form.TimeZoneId"></span>
+            <div class="hint">IANA id — used to interpret business hours.</div>
+        </div>
+
+        <div class="field">
+            <label asp-for="Form.FirstPhoneNumber">Phone number</label>
+            <input asp-for="Form.FirstPhoneNumber" placeholder="+1 973 555 0100" />
+            <span asp-validation-for="Form.FirstPhoneNumber"></span>
+            <div class="hint">The number callers dial to reach this tenant.</div>
+        </div>
+    </div>
+
+    <div class="page-actions">
+        <button type="submit" class="btn">Create tenant</button>
+        <a class="btn-quiet" asp-page="Index">Cancel</a>
+    </div>
+</form>

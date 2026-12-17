@@ -1,0 +1,56 @@
+﻿@page "/portal/{tenantId}/calls"
+@model Receptionist.Portal.Pages.CallsModel
+@{
+    ViewData["Title"] = Model.BusinessName;
+    var tid = RouteData.Values["tenantId"];
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    @Model.BusinessName
+</div>
+
+<div class="page-head">
+    <h1>@Model.BusinessName</h1>
+    <div class="sub">Call log · all times UTC</div>
+    <nav class="tabs">
+        <a class="active" href="/portal/@tid/calls">Call log</a>
+        <a href="/portal/@tid/config">Configuration</a>
+    </nav>
+</div>
+
+<div class="card">
+    @if (!Model.Entries.Any())
+    {
+        <div class="empty">No calls yet.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Started</th>
+                    <th>Ended</th>
+                    <th class="num">Duration</th>
+                    <th>Outcome</th>
+                    <th>Caller</th>
+                    <th>Confirmation</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var e in Model.Entries)
+                {
+                    <tr>
+                        <td class="mono">@e.StartedUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="mono">@e.EndedUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="num mono">@((e.EndedUtc - e.StartedUtc).ToString(@"mm\:ss"))</td>
+                        <td><span class="badge badge-@(e.Outcome.ToString().ToLowerInvariant())">@e.Outcome</span></td>
+                        <td>@(e.CallerPhone ?? "—")</td>
+                        <td>@(e.ConfirmationId ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>

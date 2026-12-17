@@ -1,0 +1,186 @@
+﻿@page "/portal/{tenantId}/config"
+@model Receptionist.Portal.Pages.ConfigModel
+@{
+    ViewData["Title"] = Model.Entry.BusinessName;
+    var tid = RouteData.Values["tenantId"];
+    var cal = Model.Entry.Calendar;
+    var days = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    @Model.Entry.BusinessName
+</div>
+
+<div class="page-head">
+    <h1>@Model.Entry.BusinessName</h1>
+    <div class="sub">Configuration</div>
+    <nav class="tabs">
+        <a href="/portal/@tid/calls">Call log</a>
+        <a class="active" href="/portal/@tid/config">Configuration</a>
+    </nav>
+</div>
+
+@if (Model.Saved)
+{
+    <div class="banner">Saved. Restart the receptionist host to apply changes to live calls.</div>
+}
+
+<form method="post">
+    <div asp-validation-summary="All" class="errors"></div>
+
+    <div class="card">
+        <h2>Identity</h2>
+
+        <div class="field">
+            <label asp-for="Form.BusinessName">Business</label>
+            <input asp-for="Form.BusinessName" />
+            <span asp-validation-for="Form.BusinessName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.AgentName">Agent</label>
+            <input asp-for="Form.AgentName" />
+            <span asp-validation-for="Form.AgentName"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.Location">Location</label>
+            <input asp-for="Form.Location" />
+        </div>
+        <div class="field">
+            <label asp-for="Form.TimeZoneId">Time zone</label>
+            <input asp-for="Form.TimeZoneId" />
+            <span asp-validation-for="Form.TimeZoneId"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.PhoneNumbersText">Phone numbers</label>
+            <textarea asp-for="Form.PhoneNumbersText" rows="3"></textarea>
+            <div class="hint">One per line.</div>
+        </div>
+        <div class="field">
+            <label asp-for="Form.TransferNumber">Transfer number</label>
+            <input asp-for="Form.TransferNumber" />
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Business hours</h2>
+
+        <div class="field">
+            <label asp-for="Form.Open">Open</label>
+            <input asp-for="Form.Open" type="time" />
+            <span asp-validation-for="Form.Open"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.Close">Close</label>
+            <input asp-for="Form.Close" type="time" />
+            <span asp-validation-for="Form.Close"></span>
+        </div>
+        <div class="field">
+            <label>Open days</label>
+            <div class="days">
+                @foreach (var d in days)
+                {
+                    <label class="day">
+                        <input type="checkbox" name="Form.OpenDays" value="@d"
+                               checked="@(Model.Form.OpenDays.Contains(d))" />
+                        @d
+                    </label>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Behaviour</h2>
+
+        <div class="field">
+            <label asp-for="Form.ToneInstructions">Tone</label>
+            <textarea asp-for="Form.ToneInstructions" rows="2"></textarea>
+        </div>
+        <div class="field">
+            <label asp-for="Form.ServiceArea">Service area</label>
+            <textarea asp-for="Form.ServiceArea" rows="2"></textarea>
+        </div>
+        <div class="field">
+            <label asp-for="Form.OffTopicReply">Off-topic reply</label>
+            <textarea asp-for="Form.OffTopicReply" rows="2"></textarea>
+        </div>
+        <div class="field">
+            <label asp-for="Form.PromptAdditions">Prompt additions</label>
+            <textarea asp-for="Form.PromptAdditions" rows="3"></textarea>
+        </div>
+        <div class="field">
+            <label asp-for="Form.ForbiddenTopics">Forbidden topics</label>
+            <textarea asp-for="Form.ForbiddenTopics" rows="2"></textarea>
+        </div>
+    </div>
+
+    <div class="page-actions">
+        <button type="submit" class="btn">Save changes</button>
+    </div>
+</form>
+
+@* ── Read-only below: not editable this step ───────────────────────────── *@
+
+<div class="card">
+    <h2>Services <span class="muted">· read-only</span></h2>
+    @if (!Model.Entry.Services.Any())
+    {
+        <div class="empty">No services configured.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Name</th><th>Description</th><th class="num">Duration</th><th>Price</th><th>Id</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model.Entry.Services)
+                {
+                    <tr>
+                        <td>@s.Name</td>
+                        <td>@s.Description</td>
+                        <td class="num mono">@s.DurationMinutes min</td>
+                        <td>@(s.PriceInfo ?? "—")</td>
+                        <td class="mono">@s.Id</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="card">
+    <h2>Calendar <span class="muted">· read-only</span></h2>
+    @if (cal is null)
+    {
+        <dl class="kv"><dt>Provider</dt><dd>None</dd></dl>
+    }
+    else
+    {
+        <dl class="kv">
+            <dt>Provider</dt>
+            <dd>@cal.Provider</dd>
+            <dt>Calendar id</dt>
+            <dd class="mono">@(cal.CalendarId ?? "—")</dd>
+        </dl>
+    }
+</div>
+
+<div class="card">
+    <h2>FAQ <span class="muted">· read-only</span></h2>
+    @if (!Model.Entry.Faq.Any())
+    {
+        <div class="empty">No FAQ entries.</div>
+    }
+    else
+    {
+        <ul class="faq">
+            @foreach (var q in Model.Entry.Faq)
+            {
+                <li>@q</li>
+            }
+        </ul>
+    }
+</div>
