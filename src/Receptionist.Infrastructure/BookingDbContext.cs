@@ -11,6 +11,8 @@ public sealed class BookingDbContext : DbContext
 
     public DbSet<EmbeddingRow> Embeddings => Set<EmbeddingRow>();
 
+    public DbSet<CallLogRow> CallLogs => Set<CallLogRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var b = modelBuilder.Entity<BookingRow>();
@@ -20,5 +22,9 @@ public sealed class BookingDbContext : DbContext
         modelBuilder.Entity<EmbeddingRow>().HasKey(x => x.Key);
         // in OnModelCreating:
         modelBuilder.Entity<CalendarTokenRow>().HasKey(x => new { x.TenantId, x.Provider, x.DataKey });
+
+        var c = modelBuilder.Entity<CallLogRow>();
+        c.HasKey(x => x.CallId);
+        c.HasIndex(x => new { x.TenantId, x.StartedUtc });
     }
 }

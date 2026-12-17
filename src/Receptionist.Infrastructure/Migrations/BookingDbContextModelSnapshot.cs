@@ -15,7 +15,7 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216113333_AddBookingExternalEventId";
+    public override string LastMigrationId => "20261217110317_AddCallLog";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -98,6 +98,38 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Bookings");
+            });
+
+        modelBuilder.Entity("Receptionist.Infrastructure.CallLogRow", b =>
+            {
+                b.Property<string>("CallId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("CallerPhone")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ConfirmationId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("EndedUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("StartedUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TenantId")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("CallId");
+
+                b.HasIndex("TenantId", "StartedUtc");
+
+                b.ToTable("CallLogs");
             });
 #pragma warning restore 612, 618
     }

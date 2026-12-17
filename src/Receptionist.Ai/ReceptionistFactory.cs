@@ -4,6 +4,7 @@ using Microsoft.SemanticKernel.ChatCompletion;
 using Receptionist.Abstractions;
 using Receptionist.Ai.Booking;
 using Receptionist.Ai.CallControl;
+using Receptionist.Ai.CallLog;
 using Receptionist.Ai.Guardrails;
 using Receptionist.Ai.Knowledge;
 using Receptionist.Ai.Tools;
@@ -62,6 +63,7 @@ public sealed class ReceptionistFactory
         builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolTraceFilter(Console.WriteLine));
         //builder.Services.AddSingleton<IFunctionInvocationFilter>(new ToolTraceFilter(VoiceTrace.Line));
         builder.Services.AddSingleton<IFunctionInvocationFilter>(recorder);
+        builder.Services.AddSingleton<IFunctionInvocationFilter>(new AmbientToolRecorder());
 
         var kernel = builder.Build();
         kernel.Plugins.AddFromObject(new BookingPlugin(tenant, calendar), "booking");

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Receptionist.Abstractions;
 using Receptionist.Ai;
 using Receptionist.Ai.CallControl;
+using Receptionist.Ai.CallLog;
 using Receptionist.Ai.Voice;
 using Receptionist.Infrastructure;
 using Receptionist.Telephony;
@@ -37,6 +38,7 @@ await using (var db = new BookingDbContext(dbOptions))
 IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
 var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
+var callLogStore = new SqlCallLogStore(dbOptions);
 var factory = new ReceptionistFactory(
     promptBuilder, embeddingClient, embeddingCache, cfg,
     tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
@@ -99,6 +101,8 @@ app.Map("/media", async (HttpContext context) =>
     // Must be set BEFORE awaiting the loop so the AsyncLocal flows into the transfer tool.
     // TODO 1: guard both inputs — a tenant with no TransferNumber, or a (shouldn't-happen) null
     //   CallSid, means "can't transfer" -> leave the slot null so the proxy falls back to NoOp.
+    var startedUtc = DateTimeOffset.UtcNow;
+    AmbientToolRecorder.Current.Value = new CallRecord();
     AmbientCallTransfer.Current.Value =
         !string.IsNullOrWhiteSpace(activeConfig.TransferNumber) && media.CallSid is not null
             ? new TwilioCallTransfer(twilioCfg.AccountSid, twilioCfg.AuthToken,
@@ -113,7 +117,38 @@ app.Map("/media", async (HttpContext context) =>
     var loop = new VoiceLoop(stt, tts);
 
     string greeting = $"Hello, you've reached {tenant.BusinessName}. This is {tenant.AgentName}. How can I help?";
-    await loop.RunAsync(agent, greeting, context.RequestAborted);
+    try
+    {
+        await loop.RunAsync(agent, greeting, context.RequestAborted);
+    }
+    finally
+    {
+        var rec = AmbientToolRecorder.Current.Value;
+
+        // The join: no caller turns at all -> Abandoned; otherwise the tools decide.
+        var outcome = loop.CallerTurns == 0
+            ? CallOutcome.Abandoned
+            : (rec?.DeriveOutcome() ?? CallOutcome.Handled);
+
+        // Best-effort + must OUTLIVE the call -> CancellationToken.None, NOT context.RequestAborted.
+        try
+        {
+            await callLogStore.AppendAsync(new CallLogEntry(
+                CallId: media.CallSid ?? Guid.NewGuid().ToString("N"),  // PK never empty
+                TenantId: tenant.TenantId,
+                StartedUtc: startedUtc,
+                EndedUtc: DateTimeOffset.UtcNow,
+                Outcome: outcome,
+                ConfirmationId: rec?.ConfirmationId,
+                CallerPhone: null),                                    // populated when dialed->tenant routing lands
+                CancellationToken.None);
+            Console.WriteLine($"[calllog] {outcome} call={media.CallSid}");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[calllog] WARN append failed: {ex.Message}");
+        }
+    }
 
     Console.WriteLine("[media] call ended");
 });

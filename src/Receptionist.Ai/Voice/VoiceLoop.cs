@@ -11,6 +11,8 @@ public sealed class VoiceLoop
     private readonly ITextToSpeech _tts;
     private readonly BargeInPolicy _bargeIn;
 
+    public int CallerTurns { get; private set; }
+
     public VoiceLoop(ISpeechToText stt, ITextToSpeech tts, BargeInPolicy? bargeIn = null)
     {
         _stt = stt;
@@ -69,8 +71,12 @@ public sealed class VoiceLoop
                 if (caller.Contains("goodbye", StringComparison.OrdinalIgnoreCase)
                  || caller.Contains("bye", StringComparison.OrdinalIgnoreCase)) break;
 
+                //Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} Caller: {caller}");
+                //history.AddUserMessage(caller);
+
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} Caller: {caller}");
                 history.AddUserMessage(caller);
+                CallerTurns++;
 
                 replyCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 try
