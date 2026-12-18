@@ -120,22 +120,25 @@ foreach (var tc in store.All)
 // Our RESPONSE BODY is TwiML — the XML script telling Twilio what to do with the call.
 app.MapPost("/incoming-call", async (HttpRequest request) =>
 {
-    
-    string greeting = "Hello, you've reached Victory Healthcare. This is Sarah. How can I help?";
-    string safe = System.Security.SecurityElement.Escape(greeting);
+    var form = await request.ReadFormAsync();
+    string from = form["From"].ToString();     // caller ID, E.164
+    string to = form["To"].ToString();       // the number they dialed → routes to the tenant
+
+    // Route at the webhook so an unknown number is rejected cleanly, before we open a media stream.
+    try { store.ResolveByPhone(to); }
+    catch (KeyNotFoundException)
+    {
+        Console.WriteLine($"[incoming-call] no tenant for dialed '{to}' — rejecting");
+        string reject = """<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, this number is not in service.</Say><Hangup/></Response>""";
+        return Results.Text(reject, "application/xml");
+    }
 
     string host = request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? request.Host.Value;
-    //string twiml = $"""<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/media"/></Connect></Response>""";
-    string twiml = $"""<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/media" statusCallback="https://{host}/stream-status" statusCallbackMethod="POST"/></Connect></Response>""";
+    string fromAttr = System.Security.SecurityElement.Escape(from);
+    string dialedAttr = System.Security.SecurityElement.Escape(to);
 
-    //string twiml = $"""
-    //<?xml version="1.0" encoding="UTF-8"?>
-    //<Response>
-    //  <Say voice="Polly.Joanna">{safe}</Say>
-    //</Response>
-    //""";  // TODO 5
+    string twiml = $"""<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/media" statusCallback="https://{host}/stream-status" statusCallbackMethod="POST"><Parameter name="from" value="{fromAttr}"/><Parameter name="dialed" value="{dialedAttr}"/></Stream></Connect></Response>""";
 
-    // Hand it back as XML so Twilio parses it as TwiML.
     return Results.Text(twiml, "application/xml");
 });
 
@@ -157,7 +160,20 @@ app.Map("/media", async (HttpContext context) =>
 
     await media.StartedAsync.WaitAsync(TimeSpan.FromSeconds(5));
 
-    var activeConfig = store.ResolveByPhone("+19735550100");
+    await media.StartedAsync.WaitAsync(TimeSpan.FromSeconds(5));
+
+    TenantConfig activeConfig;
+    try
+    {
+        activeConfig = store.ResolveByPhone(media.Dialed ?? "");
+    }
+    catch (KeyNotFoundException)
+    {
+        // /incoming-call already validated this; a miss here means config changed mid-call or the
+        // stream was opened without the parameter. Can't serve an unknown tenant → close cleanly.
+        Console.WriteLine($"[media] no tenant for dialed '{media.Dialed}' — closing");
+        return;
+    }
     var agent = agents[activeConfig.Tenant.TenantId];
     var tenant = activeConfig.Tenant;
 
@@ -212,7 +228,7 @@ app.Map("/media", async (HttpContext context) =>
                 EndedUtc: endedUtc,
                 Outcome: outcome,
                 ConfirmationId: rec?.ConfirmationId,
-                CallerPhone: null),                                    // populated when dialed->tenant routing lands
+                CallerPhone: string.IsNullOrWhiteSpace(media.From) ? null : media.From),                                    // populated when dialed->tenant routing lands
                 CancellationToken.None);
             logger.LogInformation("call {Outcome} call={CallId}", outcome, media.CallSid);
         }

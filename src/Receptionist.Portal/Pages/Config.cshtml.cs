@@ -47,6 +47,22 @@ public class ConfigModel : PageModel
             if (!Enum.TryParse<DayOfWeek>(d, ignoreCase: true, out _))
                 ModelState.AddModelError("Form.OpenDays", $"'{d}' is not a day of the week.");
 
+
+        for (int i = 0; i < Form.Services.Count; i++)
+        {
+            var row = Form.Services[i];
+            if (string.IsNullOrWhiteSpace(row.Name)) continue;
+
+            if (int.TryParse(row.DurationMinutes, out var mins) && mins > 0)
+            { 
+            }
+            else
+            {
+                ModelState.AddModelError($"Form.Services[{i}].DurationMinutes",
+            "Duration must be a positive whole number of minutes.");
+            }
+        }
+
         if (!ModelState.IsValid)
             return Page();   
 
@@ -54,5 +70,28 @@ public class ConfigModel : PageModel
         await _configStore.UpsertAsync(entry, ct);
 
         return RedirectToPage(new { tenantId, saved = true });
+    }
+
+    public async Task<IActionResult> OnPostAddServiceAsync(string tenantId, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+        Entry = entry;
+
+        Form.Services.Add(new ServiceForm());
+        ModelState.Clear();        // ← the key line; see note below
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostRemoveServiceAsync(string tenantId, int index, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+        Entry = entry;
+
+        if (index >= 0 && index < Form.Services.Count)
+            Form.Services.RemoveAt(index);
+        ModelState.Clear();
+        return Page();
     }
 }

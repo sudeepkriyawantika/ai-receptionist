@@ -46,6 +46,8 @@ var operatorPassword = app.Configuration["Portal:OperatorPassword"]
 
 app.UseHttpsRedirection();   // Basic is HTTPS-only — base64 is NOT encryption
 
+app.UseStaticFiles();
+
 app.Use(async (context, next) =>
 {
     // Health probe stays open — a monitor shouldn't need the operator password.

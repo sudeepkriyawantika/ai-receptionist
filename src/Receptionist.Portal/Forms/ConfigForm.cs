@@ -18,4 +18,6 @@ public sealed class ConfigForm
     public string Close { get; set; } = "";
     public List<string> OpenDays { get; set; } = new();
     public string PhoneNumbersText { get; set; } = "";   // newline-separated in the <textarea>
+    public string FaqText { get; set; } = "";               // newline-separated, one entry per line
+    public List<ServiceForm> Services { get; set; } = new();
 }

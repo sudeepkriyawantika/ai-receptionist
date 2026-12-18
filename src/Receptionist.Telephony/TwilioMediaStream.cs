@@ -23,6 +23,10 @@ public sealed class TwilioMediaStream : IAudioInput, IAudioOutput
 
     private string? _streamSid;                 // from the "start" event; REQUIRED on every outbound msg
     private string? _callSid;
+    private string? _from;
+    private string? _dialed;
+    public string? From => _from;
+    public string? Dialed => _dialed;
     private readonly byte[] _frameBuf = new byte[AudioFormat.Telephony.BytesPerFrame];  // 320
     private int _frameFill;
 
@@ -87,9 +91,14 @@ public sealed class TwilioMediaStream : IAudioInput, IAudioOutput
             case "start":
                 var start = root.GetProperty("start");
                 _streamSid = start.GetProperty("streamSid").GetString();
-                _callSid = start.GetProperty("callSid").GetString();   // NEW — Twilio puts it here
+                _callSid = start.GetProperty("callSid").GetString();
+                if (start.TryGetProperty("customParameters", out var cp))
+                {
+                    if (cp.TryGetProperty("from", out var fromEl)) _from = fromEl.GetString();
+                    if (cp.TryGetProperty("dialed", out var dialedEl)) _dialed = dialedEl.GetString();
+                }
                 _started.TrySetResult();
-                Console.WriteLine($"[ws] start sid={_streamSid}");
+                Console.WriteLine($"[ws] start sid={_streamSid} dialed={_dialed}");
                 break;
             case "media":
                 string payload = root.GetProperty("media").GetProperty("payload").GetString()!;
