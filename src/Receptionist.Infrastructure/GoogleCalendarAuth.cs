@@ -1,5 +1,6 @@
 ﻿using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Flows;
+using Google.Apis.Auth.OAuth2.Requests;
 using Google.Apis.Calendar.v3;
 using Google.Apis.Services;
 using Google.Apis.Util.Store;
@@ -64,5 +65,40 @@ public static class GoogleCalendarAuth
         var token = await flow.LoadTokenAsync(user, ct);
         if (token is null) return null;
         return CreateService(new UserCredential(flow, user, token));
+    }
+
+    private static GoogleAuthorizationCodeFlow CreateFlow(ClientSecrets secrets, IDataStore dataStore) =>
+        new GoogleAuthorizationCodeFlow(new GoogleAuthorizationCodeFlow.Initializer
+        {
+            ClientSecrets = secrets,
+            Scopes = new[] { CalendarService.Scope.Calendar },
+            DataStore = dataStore,
+        });
+
+    // WEB onboarding step 1: the consent URL the operator's browser is redirected to.
+    public static async Task<string> BuildAuthorizationUrlAsync(
+        string clientSecretPath, IDataStore dataStore, string redirectUri, string state, CancellationToken ct)
+    {
+        using var stream = new FileStream(clientSecretPath, FileMode.Open, FileAccess.Read);
+        var secrets = (await GoogleClientSecrets.FromStreamAsync(stream, ct)).Secrets;
+        var flow = CreateFlow(secrets, dataStore);
+
+        var req = (GoogleAuthorizationCodeRequestUrl)flow.CreateAuthorizationCodeRequest(redirectUri);
+        req.AccessType = "offline";   // issue a refresh token
+        req.Prompt = "consent";   // force it to be re-issued (not just on first ever consent)
+        req.State = state;       // our CSRF guard, echoed back to the callback
+        return req.Build().ToString();
+    }
+
+    // WEB onboarding step 2: exchange the code; the flow PERSISTS the token to dataStore under `tenantId`.
+    public static async Task ExchangeCodeAsync(
+        string clientSecretPath, IDataStore dataStore, string tenantId, string code, string redirectUri, CancellationToken ct)
+    {
+        using var stream = new FileStream(clientSecretPath, FileMode.Open, FileAccess.Read);
+        var secrets = (await GoogleClientSecrets.FromStreamAsync(stream, ct)).Secrets;
+        var flow = CreateFlow(secrets, dataStore);
+
+        // Writes the refresh token into SqlGoogleDataStore (keyed by tenantId) as a side effect.
+        await flow.ExchangeCodeForTokenAsync(tenantId, code, redirectUri, ct);
     }
 }

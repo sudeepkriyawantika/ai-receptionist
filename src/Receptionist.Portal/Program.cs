@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Receptionist.Ai;
+using Receptionist.Ai.Booking;
 using Receptionist.Ai.CallLog;
 using Receptionist.Infrastructure;
+using Receptionist.Portal.OAuth;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -21,6 +24,13 @@ builder.Services.AddRazorPages();
 // REGISTER the stores and the PageModel asks for them in its constructor.
 builder.Services.AddSingleton<ICallLogStore>(_ => new SqlCallLogStore(dbOptions));
 builder.Services.AddSingleton<ITenantConfigStore>(_ => new SqlTenantConfigStore(dbOptions));
+
+builder.Services.AddSingleton<Receptionist.Portal.OAuth.OAuthStateStore>();
+
+var keyRing = new DirectoryInfo(ReceptionistPaths.DataProtectionKeyDir);
+var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
+
+builder.Services.AddSingleton<ICalendarTokenStore>(_ => new SqlCalendarTokenStore(dbOptions, protector));
 
 // TenantStore needs an async load → build it here, register the instance.
 // (Boot snapshot, like the voice host. Switch to a live read when step E edits config.)
@@ -84,6 +94,73 @@ app.Use(async (context, next) =>
 
 
 app.MapRazorPages();                      // routes to Pages/*.cshtml via their @page directive
+
+var googleSecretPath = Path.Combine(AppContext.BaseDirectory, "google_client_secret.json");
+
+app.MapGet("/portal/{tenantId}/calendar/google/connect",
+    async (string tenantId, HttpContext ctx, ICalendarTokenStore tokens, OAuthStateStore states, CancellationToken ct) =>
+    {
+        var redirectUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}/oauth/google/callback";
+        var state = states.Issue(tenantId);
+        var ds = new SqlGoogleDataStore(tokens, tenantId);
+        var url = await GoogleCalendarAuth.BuildAuthorizationUrlAsync(googleSecretPath, ds, redirectUri, state, ct);
+        return Results.Redirect(url);
+    });
+
+app.MapGet("/oauth/google/callback",
+    async (string? code, string? state, string? error, HttpContext ctx,
+           ICalendarTokenStore tokens, ITenantConfigStore configs, OAuthStateStore states, CancellationToken ct) =>
+    {
+        if (error is not null || code is null || state is null)
+            return Results.Redirect("/?calendar=failed");                 // tenant unknown on a bad state
+        if (!states.TryConsume(state, out var tenantId, out _))
+            return Results.BadRequest("Invalid or expired OAuth state.");  // CSRF guard
+
+        var redirectUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}/oauth/google/callback";   // MUST match step 1
+        var ds = new SqlGoogleDataStore(tokens, tenantId);
+        await GoogleCalendarAuth.ExchangeCodeAsync(googleSecretPath, ds, tenantId, code, redirectUri, ct);
+
+        var e = await configs.GetEntryAsync(tenantId, ct);
+        if (e is null) return Results.NotFound();
+        e.Calendar = new CalendarEntry { Provider = "google", CalendarId = "primary" };
+        await configs.UpsertAsync(e, ct);
+
+        return Results.Redirect($"/portal/{tenantId}/config?calendar=connected");
+    });
+
+app.MapGet("/portal/{tenantId}/calendar/graph/connect",
+    async (string tenantId, HttpContext ctx, ICalendarTokenStore tokens, OAuthStateStore states, IConfiguration cfg, CancellationToken ct) =>
+    {
+        var redirectUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}/oauth/graph/callback";
+        var g = cfg.GetSection("Graph");
+        var state = states.Issue(tenantId);
+        var url = await GraphCalendarAuth.BuildAuthorizationUrlAsync(
+            g["ClientId"]!, g["TenantId"]!, g["ClientSecret"]!, tokens, tenantId, redirectUri, state, ct);
+        return Results.Redirect(url);
+    });
+
+app.MapGet("/oauth/graph/callback",
+    async (string? code, string? state, string? error, HttpContext ctx,
+           ICalendarTokenStore tokens, ITenantConfigStore configs, OAuthStateStore states, IConfiguration cfg, CancellationToken ct) =>
+    {
+        if (error is not null || code is null || state is null)
+            return Results.Redirect("/?calendar=failed");
+        if (!states.TryConsume(state, out var tenantId, out _))
+            return Results.BadRequest("Invalid or expired OAuth state.");
+
+        var redirectUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}/oauth/graph/callback";
+        var g = cfg.GetSection("Graph");
+        var mailbox = await GraphCalendarAuth.ExchangeCodeAsync(
+            g["ClientId"]!, g["TenantId"]!, g["ClientSecret"]!, tokens, tenantId, redirectUri, code, ct);
+
+        var e = await configs.GetEntryAsync(tenantId, ct);
+        if (e is null) return Results.NotFound();
+        e.Calendar = new CalendarEntry { Provider = "graph", CalendarId = mailbox ?? "primary" };
+        await configs.UpsertAsync(e, ct);
+
+        return Results.Redirect($"/portal/{tenantId}/config?calendar=connected");
+    });
+
 app.MapGet("/health", () => "ok");
 
 app.Run();

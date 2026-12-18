@@ -63,6 +63,7 @@ var graphCfg = configuration.GetSection("Graph");
 async Task<ICalendarProvider> BuildProviderAsync(TenantConfig tc)
 {
     var tenantId = tc.Tenant.TenantId;
+    var calId = tc.Calendar.CalendarId ?? "primary";
     switch (tc.Calendar.Provider)
     {
         case CalendarProviderKind.Google:
@@ -71,19 +72,21 @@ async Task<ICalendarProvider> BuildProviderAsync(TenantConfig tc)
             var svc = await GoogleCalendarAuth.TryCreateServiceFromStoreAsync(secretPath, ds, tenantId, cts.Token);
             if (svc is null)
             {
-                Console.WriteLine($"[calendar] {tenantId}: Google not onboarded -> Fake");
+                Console.WriteLine($"[calendar] {tenantId}: Google — NO token in SQL -> Fake (connect in portal)");
                 return new FakeCalendarProvider();
             }
-            return new GoogleCalendarProvider(svc, tc.Calendar.CalendarId ?? "primary");
+            Console.WriteLine($"[calendar] {tenantId}: Google -> REAL ({calId})");
+            return new GoogleCalendarProvider(svc, calId);
 
         case CalendarProviderKind.Graph:
-            // LAZY — no token fetched until first GetBusy (fails loud if not onboarded), safe to build here.
             var client = GraphCalendarAuth.CreateClientFromStore(
-                             graphCfg["ClientId"]!, graphCfg["TenantId"]!, tokenStore, tenantId);
-            return new GraphCalendarProvider(client, tc.Calendar.CalendarId!);
+                             graphCfg["ClientId"]!, graphCfg["TenantId"]!, graphCfg["ClientSecret"]!, tokenStore, tenantId);
+            Console.WriteLine($"[calendar] {tenantId}: Graph -> REAL ({calId}) — lazy, token checked on first call");
+            return new GraphCalendarProvider(client, calId);
 
         default:
-            return new FakeCalendarProvider();   // Provider=None
+            Console.WriteLine($"[calendar] {tenantId}: Provider=None -> Fake");
+            return new FakeCalendarProvider();
     }
 }
 

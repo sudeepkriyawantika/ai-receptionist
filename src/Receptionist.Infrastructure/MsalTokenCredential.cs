@@ -10,9 +10,9 @@ namespace Receptionist.Infrastructure;
 // and re-onboard, never pop a browser mid-call.
 public sealed class MsalTokenCredential : TokenCredential
 {
-    private readonly IPublicClientApplication _app;
+    private readonly IClientApplicationBase _app;
 
-    public MsalTokenCredential(IPublicClientApplication app) => _app = app;
+    public MsalTokenCredential(IClientApplicationBase app) => _app = app;
 
     public override async ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken ct)
     {

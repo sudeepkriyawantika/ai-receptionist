@@ -27,6 +27,15 @@
     <div class="banner">Saved. Restart the receptionist host to apply changes to live calls.</div>
 }
 
+@if (Request.Query["calendar"] == "connected")
+{
+    <div class="banner">Calendar connected. Restart the receptionist host to apply to live calls.</div>
+}
+@if (Request.Query["calendar"] == "failed")
+{
+    <div class="errors">Calendar connection failed or was cancelled. Try again.</div>
+}
+
 <form method="post">
     <div asp-validation-summary="All" class="errors"></div>
 
@@ -152,10 +161,14 @@
 </div>
 
 <div class="card">
-    <h2>Calendar <span class="muted">· read-only</span></h2>
-    @if (cal is null)
+    <h2>Calendar</h2>
+    @if (cal is null || string.Equals(cal.Provider, "none", StringComparison.OrdinalIgnoreCase))
     {
-        <dl class="kv"><dt>Provider</dt><dd>None</dd></dl>
+        <div class="empty">No calendar connected.</div>
+        <div class="page-actions">
+            <a class="btn" href="/portal/@tid/calendar/google/connect">Connect Google Calendar</a>
+            <a class="btn" href="/portal/@tid/calendar/graph/connect">Connect Microsoft Calendar</a>
+        </div>
     }
     else
     {
@@ -165,6 +178,9 @@
             <dt>Calendar id</dt>
             <dd class="mono">@(cal.CalendarId ?? "—")</dd>
         </dl>
+        <div class="page-actions">
+            <a class="btn-quiet" href="/portal/@tid/calendar/@cal.Provider.ToLowerInvariant()/connect">Reconnect</a>
+        </div>
     }
 </div>
 
