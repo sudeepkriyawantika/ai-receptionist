@@ -59,8 +59,18 @@ public sealed class BookingPlugin
             return JsonSerializer.Serialize(new { error = "invalid_date", message = $"Invalid date format: '{date}'." });
         }
 
+        if (!_calendar.IsOpenOn(parsedDate))
+            return JsonSerializer.Serialize(new
+            {
+                closed = true,
+                reason = "outside_business_days",
+                next_open_date = _calendar.NextOpenDay(parsedDate)?.ToString("yyyy-MM-dd"),
+                message = $"We're closed on {parsedDate.DayOfWeek}s."
+            });
+
+        var tz = _calendar.BusinessTimeZone;
         var slots = (await _calendar.OfferSlotsAsync(serviceObj.Id, parsedDate, serviceObj.DurationMinutes, CancellationToken.None, includeHoldId: _activeHoldId))
-        .Select(slot => new { start = slot.StartUtc, slot_id = slot.SlotId });
+            .Select(slot => new { start = TimeZoneInfo.ConvertTime(slot.StartUtc, tz), slot_id = slot.SlotId });
         _lastServiceId = serviceObj.Id;
         _lastDate = parsedDate;
         return JsonSerializer.Serialize(slots);
@@ -86,7 +96,17 @@ public sealed class BookingPlugin
         var slots = await _calendar.OfferSlotsAsync(_lastServiceId!, _lastDate!.Value, svc.DurationMinutes,
             CancellationToken.None, includeHoldId: _activeHoldId);
 
-        var match = slots.FirstOrDefault(s => TimeOnly.FromDateTime(s.StartUtc.DateTime) == timeResult);
+        // TODO 3: the requested `time` is now LOCAL, so compare it to each slot's LOCAL start —
+        //   not its UTC start. One helper keeps the match, the "nearest" fallback, and the echoed
+        //   time all in the caller's timezone:
+        var tz = _calendar.BusinessTimeZone;
+        TimeOnly LocalStart(AvailableSlot s) => TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(s.StartUtc, tz).DateTime);
+        //
+        var match = slots.FirstOrDefault(s => LocalStart(s) == timeResult);
+        //   // nearest fallback: order by Math.Abs(LocalStart(s).Ticks - timeResult.Ticks), format LocalStart(s)
+        //   // held echo: time = timeResult.ToString("HH:mm")  // already local — fine as-is
+
+        //var match = slots.FirstOrDefault(s => TimeOnly.FromDateTime(s.StartUtc.DateTime) == timeResult);
 
         if (match is null)
         {

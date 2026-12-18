@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.ApplicationInsights" Version="3.2.0" />
+    <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="3.2.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <None Include="..\..\google_client_secret.json" Link="google_client_secret.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

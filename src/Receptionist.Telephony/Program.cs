@@ -1,3 +1,5 @@
+using Microsoft.ApplicationInsights;
+using Microsoft.ApplicationInsights.DataContracts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -9,12 +11,9 @@ using Receptionist.Ai.CallLog;
 using Receptionist.Ai.Voice;
 using Receptionist.Infrastructure;
 using Receptionist.Telephony;
+using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);
-
-var app = builder.Build();
-app.UseWebSockets();
-//Receptionist.Ai.Voice.VoiceTrace.Enabled = true;
 
 // ── Configuration ────────────────────────────────────────────────────────────
 IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
@@ -23,6 +22,17 @@ AzureOpenAiOptions cfg = configuration.GetSection("AzureOpenAI").Get<AzureOpenAi
 
 TwilioOptions twilioCfg = configuration.GetSection("Twilio").Get<TwilioOptions>()
     ?? throw new InvalidOperationException("Missing Twilio configuration in user secrets.");
+
+var appInsightConnString = configuration["ApplicationInsights:ConnectionString"]
+    ?? throw new InvalidOperationException("Missing ApplicationInsights:ConnectionString in user secrets.");
+builder.Services.AddApplicationInsightsTelemetry(o => o.ConnectionString = appInsightConnString);
+
+var app = builder.Build();
+app.UseWebSockets();
+//Receptionist.Ai.Voice.VoiceTrace.Enabled = true;
+
+var telemetry = app.Services.GetRequiredService<TelemetryClient>();
+var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Telephony");
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
@@ -174,6 +184,9 @@ app.Map("/media", async (HttpContext context) =>
     using var tts = new AzureSpeechTextToSpeech(speechOptions, media);
     var loop = new VoiceLoop(stt, tts);
 
+    using var op = telemetry.StartOperation<RequestTelemetry>("InboundCall");
+    op.Telemetry.Properties["tenant"] = tenant.TenantId;   // lets you filter/split calls by tenant
+
     string greeting = $"Hello, you've reached {tenant.BusinessName}. This is {tenant.AgentName}. How can I help?";
     try
     {
@@ -182,6 +195,7 @@ app.Map("/media", async (HttpContext context) =>
     finally
     {
         var rec = AmbientToolRecorder.Current.Value;
+        var endedUtc = DateTimeOffset.UtcNow;   // captured once so the call-log and the metric agree
 
         // The join: no caller turns at all -> Abandoned; otherwise the tools decide.
         var outcome = loop.CallerTurns == 0
@@ -195,20 +209,32 @@ app.Map("/media", async (HttpContext context) =>
                 CallId: media.CallSid ?? Guid.NewGuid().ToString("N"),  // PK never empty
                 TenantId: tenant.TenantId,
                 StartedUtc: startedUtc,
-                EndedUtc: DateTimeOffset.UtcNow,
+                EndedUtc: endedUtc,
                 Outcome: outcome,
                 ConfirmationId: rec?.ConfirmationId,
                 CallerPhone: null),                                    // populated when dialed->tenant routing lands
                 CancellationToken.None);
-            Console.WriteLine($"[calllog] {outcome} call={media.CallSid}");
+            logger.LogInformation("call {Outcome} call={CallId}", outcome, media.CallSid);
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[calllog] WARN append failed: {ex.Message}");
+            logger.LogWarning(ex, "call-log append failed for call {CallId}", media.CallSid);
         }
+
+        // SDK 3.x: TelemetryClient.TrackEvent has NO OpenTelemetry equivalent → it is silently dropped
+        // (that's why customEvents is empty). The OTel-native way to land a row in the customEvents table
+        // is an ILogger record whose template carries the special {microsoft.custom_event.name} placeholder:
+        // its VALUE becomes the event name, and every other structured field becomes a property.
+        logger.LogInformation(
+            "{microsoft.custom_event.name} tenant={tenant} outcome={outcome} durationSeconds={durationSeconds} callerTurns={callerTurns} confirmationId={confirmationId}",
+            "CallCompleted", tenant.TenantId, outcome.ToString(), (endedUtc - startedUtc).TotalSeconds, loop.CallerTurns, rec?.ConfirmationId);
+
+        // Colours the call green/red in the portal's end-to-end view. Abandoned = caller never
+        // engaged -> not a successful service; every other outcome did real work -> success.
+        op.Telemetry.Success = outcome != CallOutcome.Abandoned;
     }
 
-    Console.WriteLine("[media] call ended");
+    logger.LogInformation("call ended call={CallId}", media.CallSid);
 });
 
 app.MapGet("/health", () => "ok");

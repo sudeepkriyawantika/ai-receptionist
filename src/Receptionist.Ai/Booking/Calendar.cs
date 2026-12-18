@@ -9,8 +9,8 @@ public sealed class Calendar
 {
     //private const int BusinessOpenHourUtc = 9;
     //private const int BusinessCloseHourUtc = 17;
-    private const int BusinessOpenHourLocal = 9;
-    private const int BusinessCloseHourLocal = 17;
+    //private const int BusinessOpenHourLocal = 9;
+    //private const int BusinessCloseHourLocal = 17;
 
     private readonly TimeZoneInfo _businessTimeZone;
     private static readonly TimeSpan HoldDuration = TimeSpan.FromMinutes(2);
@@ -52,6 +52,19 @@ public sealed class Calendar
     //    return candidates;
     //}
 
+    public bool IsOpenOn(DateOnly date) => _hours.IsOpenOn(date.DayOfWeek);
+    public TimeZoneInfo BusinessTimeZone => _businessTimeZone;
+
+    public DateOnly? NextOpenDay(DateOnly date)
+    {
+        for (var i = 1; i <= 14; i++)
+        {
+            if (IsOpenOn(date.AddDays(i)))
+                return date.AddDays(i);
+        }
+        return null;
+    }
+
     private static List<SlotTokenPayload> GenerateCandidates(
         string serviceId, DateTimeOffset openUtc, DateTimeOffset closeUtc, int durationMinutes)
     {
@@ -78,7 +91,7 @@ public sealed class Calendar
 
         // Resolve the tenant-local business window ONCE, use it for BOTH free/busy and candidates:
         var (openUtc, closeUtc) = BusinessWindowUtc(date);
-        
+
         //IReadOnlyList<BusyInterval> busy = await _calendar.GetBusyAsync(openUtc, closeUtc, ct);
         IReadOnlyList<BusyInterval> busy = await SafeGetBusyAsync(openUtc, closeUtc, ct);
 
