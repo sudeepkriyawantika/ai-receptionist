@@ -37,12 +37,12 @@ public sealed class IntakePlugin
     }
 
     [KernelFunction("submit_provider_referral")]
-    [Description("Save a referral from a healthcare provider or hospital with both provider and patient details for the agency owner to review. Confirm key details with the caller BEFORE calling.")]
+    [Description("Save a referral from an insurance provider with both insurance provider and patient details for the agency owner to review. Confirm key details with the caller BEFORE calling.")]
     public async Task<string> SubmitProviderReferral(
-        [Description("Provider caller's full name.")] string providerName,
-        [Description("Provider's company, clinic, or hospital name.")] string companyName,
-        [Description("Provider's callback phone number, if given.")] string? providerPhone,
-        [Description("Provider's email address, if given.")] string? providerEmail,
+        [Description("Insurance provider representative's full name.")] string providerName,
+        [Description("Insurance provider's company or agency name.")] string companyName,
+        [Description("Insurance provider's callback phone number, if given.")] string? providerPhone,
+        [Description("Insurance provider's email address, if given.")] string? providerEmail,
         [Description("Preferred follow-up method: Call or Email.")] string preferredFollowUp,
         [Description("Patient's full name.")] string patientName,
         [Description("Patient ID or member ID.")] string patientId,
