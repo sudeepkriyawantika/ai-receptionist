@@ -1,0 +1,16 @@
+[
+  {
+    "Name": "LaunchPortalAndTelephony",
+    "Projects": [
+      {
+        "Path": "src\\Receptionist.Portal\\Receptionist.Portal.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      },
+      {
+        "Path": "src\\Receptionist.Telephony\\Receptionist.Telephony.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]
