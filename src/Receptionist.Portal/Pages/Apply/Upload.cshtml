@@ -1,0 +1,37 @@
+@page "/apply/upload/{token}"
+@model Receptionist.Portal.Pages.Apply.UploadModel
+@{
+    ViewData["Title"] = "Upload resume";
+}
+
+<div style="max-width:520px; margin:3rem auto;">
+    <div class="card">
+        <h2>Upload your resume</h2>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="errors">@Model.ErrorMessage</div>
+        }
+
+        @if (Model.Uploaded)
+        {
+            <div class="banner">Thank you! Your resume has been uploaded for reference <strong>@Model.ReferenceId</strong>. Our team will review your application and follow up.</div>
+        }
+        else if (Model.IsValidToken)
+        {
+            <p style="margin:0 0 1rem; color:var(--muted); font-size:.92rem;">
+                Hi <strong>@Model.ApplicantName</strong> — upload your resume for reference <span class="mono">@Model.ReferenceId</span>.
+                Accepted formats: <code>.pdf</code>, <code>.doc</code>, <code>.docx</code> (max 10 MB).
+            </p>
+            <form method="post" enctype="multipart/form-data">
+                <div class="field">
+                    <label asp-for="ResumeFile">Resume file</label>
+                    <input asp-for="ResumeFile" type="file" accept=".pdf,.doc,.docx" required />
+                </div>
+                <div class="page-actions" style="margin-top:1.25rem;">
+                    <button type="submit" class="btn">Upload resume</button>
+                </div>
+            </form>
+        }
+    </div>
+</div>

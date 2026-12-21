@@ -22,7 +22,9 @@ public sealed class SqlCallLogStore : ICallLogStore
             ConfirmationId = entry.ConfirmationId,
             TenantId = entry.TenantId,
             EndedUtc = entry.EndedUtc.UtcDateTime,
-            StartedUtc = entry.StartedUtc.UtcDateTime
+            StartedUtc = entry.StartedUtc.UtcDateTime,
+            ReferenceId = entry.ReferenceId,
+            FlowType = entry.FlowType
         };
         
         db.CallLogs.Add(callLogRow);
@@ -47,6 +49,8 @@ public sealed class SqlCallLogStore : ICallLogStore
             EndedUtc: new DateTimeOffset(DateTime.SpecifyKind(row.EndedUtc, DateTimeKind.Utc)),   // FIX B
             Outcome: Enum.Parse<CallOutcome>(row.Outcome, ignoreCase: true),
             ConfirmationId: row.ConfirmationId,
-            CallerPhone: row.CallerPhone)).ToList();
+            CallerPhone: row.CallerPhone,
+            ReferenceId: row.ReferenceId,
+            FlowType: row.FlowType)).ToList();
     }
 }

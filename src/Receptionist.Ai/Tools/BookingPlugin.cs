@@ -110,8 +110,8 @@ public sealed class BookingPlugin
 
         if (match is null)
         {
-            var nearest = slots.OrderBy(s => Math.Abs(TimeOnly.FromDateTime(s.StartUtc.DateTime).Ticks - timeResult.Ticks)).Take(2)
-                .Select(s => TimeOnly.FromDateTime(s.StartUtc.DateTime).ToString("HH:mm")).ToArray();
+            var nearest = slots.OrderBy(s => Math.Abs(LocalStart(s).Ticks - timeResult.Ticks)).Take(2)
+                .Select(s => LocalStart(s).ToString("HH:mm")).ToArray();
             return JsonSerializer.Serialize(new { error = "not_available", requested = timeResult.ToString("HH:mm"), nearest = nearest });
         }
 

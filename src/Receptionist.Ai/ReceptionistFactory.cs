@@ -6,8 +6,11 @@ using Receptionist.Ai.Booking;
 using Receptionist.Ai.CallControl;
 using Receptionist.Ai.CallLog;
 using Receptionist.Ai.Guardrails;
+using Receptionist.Ai.Intake;
 using Receptionist.Ai.Knowledge;
+using Receptionist.Ai.Notifications;
 using Receptionist.Ai.Tools;
+using Receptionist.Ai.Training;
 
 namespace Receptionist.Ai;
 
@@ -20,11 +23,21 @@ public sealed class ReceptionistFactory
     private readonly Func<TenantPromptContext, IBookingStore> _storeFactory;
     private readonly Func<TenantPromptContext, ICalendarProvider> _calendarFactory;
     private readonly Func<TenantPromptContext, ICallTransfer> _transferFactory;
+    private readonly Func<TenantPromptContext, IIntakeStore>? _intakeStoreFactory;
+    private readonly Func<TenantPromptContext, ITrainingStore>? _trainingStoreFactory;
+    private readonly Func<TenantPromptContext, IEmailSender> _emailFactory;
+    private readonly Func<TenantPromptContext, ISmsSender> _smsFactory;
+    private readonly Func<string, TenantEntry?>? _tenantEntryLookup;
 
     public ReceptionistFactory(IPromptBuilder promptBuilder, IEmbeddingClient embeddings, IEmbeddingCache embeddingCache, 
         AzureOpenAiOptions cfg, Func<TenantPromptContext, IBookingStore> storeFactory, Func<TenantPromptContext, 
             ICalendarProvider>? calendarFactory = null,
-        Func<TenantPromptContext, ICallTransfer>? transferFactory = null)
+        Func<TenantPromptContext, ICallTransfer>? transferFactory = null,
+        Func<TenantPromptContext, IIntakeStore>? intakeStoreFactory = null,
+        Func<TenantPromptContext, ITrainingStore>? trainingStoreFactory = null,
+        Func<TenantPromptContext, IEmailSender>? emailFactory = null,
+        Func<TenantPromptContext, ISmsSender>? smsFactory = null,
+        Func<string, TenantEntry?>? tenantEntryLookup = null)
     {
         _promptBuilder = promptBuilder;
         _embeddings = embeddings;
@@ -33,6 +46,11 @@ public sealed class ReceptionistFactory
         _storeFactory = storeFactory;
         _calendarFactory = calendarFactory ?? (_ => new FakeCalendarProvider());
         _transferFactory = transferFactory ?? (_ => new NoOpCallTransfer());
+        _intakeStoreFactory = intakeStoreFactory;
+        _trainingStoreFactory = trainingStoreFactory;
+        _emailFactory = emailFactory ?? (_ => new NoOpEmailSender());
+        _smsFactory = smsFactory ?? (_ => new NoOpSmsSender());
+        _tenantEntryLookup = tenantEntryLookup;
     }
 
     // Build ONE isolated receptionist for ONE tenant. This is the Program wiring you already
@@ -69,6 +87,29 @@ public sealed class ReceptionistFactory
         kernel.Plugins.AddFromObject(new BookingPlugin(tenant, calendar), "booking");
         kernel.Plugins.AddFromObject(new KnowledgePlugin(_embeddings, knowledge), "knowledge");
         kernel.Plugins.AddFromObject(new CallControlPlugin(_transferFactory(tenant)), "call");
+
+        // Conditionally wire Health Agency plugins when enabled & stores provided
+        var entry = _tenantEntryLookup?.Invoke(tenant.TenantId);
+        var flows = entry?.EnabledFlows;
+        if (_intakeStoreFactory is not null && entry is not null &&
+            (flows is null || flows.ProviderReferral || flows.PatientMessage || flows.JobApplication))
+        {
+            var intakePlugin = new IntakePlugin(
+                entry,
+                _intakeStoreFactory(tenant),
+                _emailFactory(tenant),
+                _smsFactory(tenant));
+            kernel.Plugins.AddFromObject(intakePlugin, "intake");
+        }
+
+        if (_trainingStoreFactory is not null && entry is not null && flows?.TrainingBooking == true)
+        {
+            var trainingPlugin = new TrainingPlugin(
+                entry,
+                _trainingStoreFactory(tenant),
+                _smsFactory(tenant));
+            kernel.Plugins.AddFromObject(trainingPlugin, "training");
+        }
 
         // 5. Build this tenant's memory + guardrails from `tenant` + `chat`
         var chat = kernel.GetRequiredService<IChatCompletionService>();

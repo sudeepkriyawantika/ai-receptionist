@@ -7,6 +7,11 @@ public static class OnboardFormMapper
 {
     public static TenantEntry ToNewEntry(OnboardForm form, string tenantId)
     {
+        var isAgency = string.Equals(form.Template, "HealthAgency", StringComparison.OrdinalIgnoreCase);
+        var prefix = new string(tenantId.Split('-', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => char.ToUpperInvariant(p[0])).Take(3).ToArray());
+        if (string.IsNullOrWhiteSpace(prefix)) prefix = "REF";
+
         var tenantEntry = new TenantEntry()
         {
             TenantId = tenantId,
@@ -20,6 +25,25 @@ public static class OnboardFormMapper
                 Close = "17:00",
                 OpenDays = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday" }
             },
+            Run24x7 = isAgency,
+            EnabledFlows = new EnabledFlowsEntry
+            {
+                StandardBooking = !isAgency,
+                ProviderReferral = isAgency,
+                PatientMessage = isAgency,
+                JobApplication = isAgency,
+                TrainingBooking = isAgency
+            },
+            Notifications = new NotificationSettingsEntry
+            {
+                ReferencePrefix = prefix
+            },
+            Training = new TrainingSettingsEntry
+            {
+                DefaultMaxSeatsPerSession = 20,
+                AllowWaitlist = true,
+                AllowSelfReschedule = true
+            }
         };
 
         return tenantEntry;

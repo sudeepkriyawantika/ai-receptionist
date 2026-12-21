@@ -3,16 +3,15 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace Receptionist.Infrastructure;
 
-// Used ONLY by `dotnet ef` at design time to construct the context so it can read the model
-// and generate migrations. The runtime never uses this — Program builds the context from its
-// own dbOptions. The connection string only has to be well-formed; no data is read here.
+// Used ONLY by `dotnet ef` at design time to generate SQL Server migrations.
+// Set RECEPTIONIST_DB_CONNECTION for live `dotnet ef database update`, or leave unset
+// to generate migrations against a well-formed placeholder string.
 public sealed class DesignTimeBookingDbContextFactory : IDesignTimeDbContextFactory<BookingDbContext>
 {
     public BookingDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<BookingDbContext>()
-            .UseSqlite(ReceptionistPaths.ConnectionString)
-            .Options;
-        return new BookingDbContext(options);
+        var connStr = Environment.GetEnvironmentVariable("RECEPTIONIST_DB_CONNECTION")
+            ?? "Server=localhost;Database=AiReceptionist;Trusted_Connection=True;TrustServerCertificate=True;";
+        return new BookingDbContext(ReceptionistDatabase.BuildSqlServerOptions(connStr));
     }
 }

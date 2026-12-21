@@ -1,0 +1,219 @@
+@page "/portal/{tenantId}/inbox"
+@model Receptionist.Portal.Pages.InboxModel
+@{
+    ViewData["Title"] = $"{Model.BusinessName} · Inbox";
+    var tid = RouteData.Values["tenantId"];
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    @Model.BusinessName
+</div>
+
+<div class="page-head">
+    <h1>@Model.BusinessName</h1>
+    <div class="sub">Owner inbox · referrals, patient messages &amp; job applicants</div>
+    <nav class="tabs">
+        <a href="/portal/@tid/overview">Overview</a>
+        <a class="active" href="/portal/@tid/inbox">Inbox</a>
+        <a href="/portal/@tid/training">Training</a>
+        <a href="/portal/@tid/calls">Call log</a>
+        <a href="/portal/@tid/team">Team</a>
+        <a href="/portal/@tid/config">Configuration</a>
+    </nav>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Banner))
+{
+    <div class="banner">@Model.Banner</div>
+}
+
+<div class="filter-pills">
+    <a class="pill @(Model.ActiveTab == "urgent" ? "active" : "")" href="/portal/@tid/inbox?tab=urgent">Urgent</a>
+    <a class="pill @(Model.ActiveTab == "referrals" ? "active" : "")" href="/portal/@tid/inbox?tab=referrals">Referrals (@Model.Referrals.Count)</a>
+    <a class="pill @(Model.ActiveTab == "messages" ? "active" : "")" href="/portal/@tid/inbox?tab=messages">Messages &amp; Issues</a>
+    <a class="pill @(Model.ActiveTab == "applicants" ? "active" : "")" href="/portal/@tid/inbox?tab=applicants">Job Applicants (@Model.Applications.Count)</a>
+</div>
+
+@if (Model.ActiveTab is "urgent" or "messages")
+{
+    <div class="card">
+        <h2>@(Model.ActiveTab == "urgent" ? "Urgent patient issues" : "All patient messages & issues")</h2>
+        @if (!Model.Messages.Any())
+        {
+            <div class="empty">No @(Model.ActiveTab == "urgent" ? "urgent issues" : "messages") yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref / Priority</th><th>Caller / Patient</th><th>Message</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in Model.Messages)
+                    {
+                        <tr class="@(m.Priority == "Urgent" ? "urgent-row" : "")">
+                            <td>
+                                <div class="mono">@m.ReferenceId</div>
+                                <span class="badge @(m.Priority == "Urgent" ? "badge-abandoned" : "badge-handled")">@m.Priority</span>
+                            </td>
+                            <td>
+                                <strong>@m.CallerName</strong><br />
+                                <a class="mono" href="tel:@m.CallerPhone">@m.CallerPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(m.PatientName))
+                                {
+                                    <div style="font-size:.82rem; color:var(--muted);">Patient: @m.PatientName</div>
+                                }
+                            </td>
+                            <td>
+                                <div style="font-size:.82rem; color:var(--muted);">@m.Category · @m.CreatedUtc.ToString("yyyy-MM-dd HH:mm") UTC</div>
+                                <div>@m.MessageText</div>
+                            </td>
+                            <td style="min-width:210px;">
+                                <form method="post" asp-page-handler="UpdateMessage" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@m.ReferenceId" />
+                                    <input type="hidden" name="returnTab" value="@Model.ActiveTab" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "New", "InProgress", "Resolved" })
+                                        {
+                                            <option value="@s" selected="@(m.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@m.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "referrals")
+{
+    <div class="card">
+        <h2>Provider referrals</h2>
+        @if (!Model.Referrals.Any())
+        {
+            <div class="empty">No provider referrals yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Provider</th><th>Patient</th><th>Problem Summary</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Referrals)
+                    {
+                        <tr>
+                            <td class="mono">@r.ReferenceId<br /><span style="font-size:.78rem;">@r.CreatedUtc.ToString("yyyy-MM-dd")</span></td>
+                            <td>
+                                <strong>@r.ProviderName</strong><br />
+                                <span style="font-size:.85rem; color:var(--muted);">@r.CompanyName</span><br />
+                                @if (!string.IsNullOrWhiteSpace(r.ProviderPhone)) { <a class="mono" href="tel:@r.ProviderPhone">@r.ProviderPhone</a><br /> }
+                                @if (!string.IsNullOrWhiteSpace(r.ProviderEmail)) { <a href="mailto:@r.ProviderEmail">@r.ProviderEmail</a><br /> }
+                                <span class="badge badge-transferred">Pref: @r.PreferredFollowUp</span>
+                            </td>
+                            <td>
+                                <strong>@r.PatientName</strong><br />
+                                <span class="mono" style="font-size:.82rem;">ID: @r.PatientId</span><br />
+                                <span style="font-size:.82rem; color:var(--muted);">@r.PatientCity</span>
+                            </td>
+                            <td>@r.ProblemSummary</td>
+                            <td style="min-width:210px;">
+                                <form method="post" asp-page-handler="UpdateReferral" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@r.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "PendingReview", "Accepted", "Declined", "Contacted" })
+                                        {
+                                            <option value="@s" selected="@(r.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@r.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "applicants")
+{
+    <div class="card">
+        <h2>Job applicants</h2>
+        @if (!Model.Applications.Any())
+        {
+            <div class="empty">No job applications yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Applicant</th><th>Qualifications</th><th>Resume</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Applications)
+                    {
+                        <tr>
+                            <td class="mono">@a.ReferenceId<br /><span style="font-size:.78rem;">@a.CreatedUtc.ToString("yyyy-MM-dd")</span></td>
+                            <td>
+                                <strong>@a.ApplicantName</strong><br />
+                                <a class="mono" href="tel:@a.Phone">@a.Phone</a><br />
+                                <a href="mailto:@a.Email">@a.Email</a>
+                            </td>
+                            <td>
+                                <strong>@a.Certification</strong> · @a.YearsExperience<br />
+                                <span style="font-size:.82rem; color:var(--muted);">@a.PreferredCounties · @a.EmploymentType</span>
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(a.ResumeBlobPath))
+                                {
+                                    <span class="badge badge-booked">Uploaded</span><br />
+                                    <a class="btn-sm" style="display:inline-block; margin-top:.35rem;"
+                                       asp-page-handler="DownloadResume"
+                                       asp-route-tenantId="@tid"
+                                       asp-route-referenceId="@a.ReferenceId">Download</a>
+                                }
+                                else if (a.ResumeLinkSentUtc.HasValue)
+                                {
+                                    <span class="badge badge-transferred">Link sent</span>
+                                    <form method="post" asp-page-handler="RegenerateResumeLink" style="margin-top:.35rem;">
+                                        <input type="hidden" name="referenceId" value="@a.ReferenceId" />
+                                        <button type="submit" class="btn-sm">New Link</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-handled">Pending link</span>
+                                    <form method="post" asp-page-handler="RegenerateResumeLink" style="margin-top:.35rem;">
+                                        <input type="hidden" name="referenceId" value="@a.ReferenceId" />
+                                        <button type="submit" class="btn-sm">New Link</button>
+                                    </form>
+                                }
+                            </td>
+                            <td style="min-width:210px;">
+                                <form method="post" asp-page-handler="UpdateApplication" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@a.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "New", "Interview", "Hired", "Rejected" })
+                                        {
+                                            <option value="@s" selected="@(a.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@a.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}

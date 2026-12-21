@@ -1,0 +1,183 @@
+@page "/portal/{tenantId}/training"
+@model Receptionist.Portal.Pages.TrainingModel
+@{
+    ViewData["Title"] = $"{Model.BusinessName} · Training";
+    var tid = RouteData.Values["tenantId"];
+    TimeZoneInfo tz;
+    try { tz = TimeZoneInfo.FindSystemTimeZoneById(Model.TimeZoneId); }
+    catch { tz = TimeZoneInfo.Utc; }
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    @Model.BusinessName
+</div>
+
+<div class="page-head">
+    <h1>@Model.BusinessName</h1>
+    <div class="sub">Training schedule &amp; multi-seat rosters · @Model.TimeZoneId</div>
+    <nav class="tabs">
+        <a href="/portal/@tid/overview">Overview</a>
+        <a href="/portal/@tid/inbox">Inbox</a>
+        <a class="active" href="/portal/@tid/training">Training</a>
+        <a href="/portal/@tid/calls">Call log</a>
+        <a href="/portal/@tid/team">Team</a>
+        <a href="/portal/@tid/config">Configuration</a>
+    </nav>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Banner))
+{
+    <div class="banner">@Model.Banner</div>
+}
+
+<div class="card">
+    <h2>Schedule a training session</h2>
+    <form method="post" asp-page-handler="AddSession">
+        <div class="field-grid">
+            <div class="field">
+                <label asp-for="NewCourseId">Course</label>
+                <select asp-for="NewCourseId">
+                    @foreach (var c in Model.Courses)
+                    {
+                        <option value="@c.CourseId">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="NewDate">Date</label>
+                <input asp-for="NewDate" type="date" required />
+            </div>
+            <div class="field">
+                <label asp-for="NewStartTime">Start time</label>
+                <input asp-for="NewStartTime" type="time" required />
+            </div>
+            <div class="field">
+                <label asp-for="NewDurationMinutes">Duration (minutes)</label>
+                <input asp-for="NewDurationMinutes" type="number" min="15" max="600" required />
+            </div>
+            <div class="field">
+                <label asp-for="NewMaxCapacity">Max seats</label>
+                <input asp-for="NewMaxCapacity" type="number" min="1" max="500" required />
+            </div>
+            <div class="field">
+                <label asp-for="NewLocation">Location / video link</label>
+                <input asp-for="NewLocation" placeholder="Office Room A or Zoom URL" />
+            </div>
+        </div>
+        <div class="page-actions">
+            <button type="submit" class="btn">+ Add session</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Upcoming sessions</h2>
+    @if (!Model.Sessions.Any())
+    {
+        <div class="empty">No training sessions scheduled yet — add one above.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Course</th><th>Date &amp; Time</th><th>Capacity</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model.Sessions)
+                {
+                    var localStart = TimeZoneInfo.ConvertTime(s.StartUtc, tz);
+                    var pct = s.MaxCapacity > 0 ? Math.Min(100, (int)Math.Round(100.0 * s.ConfirmedCount / s.MaxCapacity)) : 0;
+                    var barClass = pct >= 100 ? "full" : pct >= 75 ? "warn" : "";
+                    <tr>
+                        <td>
+                            <strong>@s.CourseName</strong>
+                            @if (!string.IsNullOrWhiteSpace(s.LocationOrLink))
+                            {
+                                <div style="font-size:.82rem; color:var(--muted);">@s.LocationOrLink</div>
+                            }
+                        </td>
+                        <td class="mono">@localStart.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td style="min-width:170px;">
+                            <div class="mono" style="font-size:.84rem;">@s.ConfirmedCount / @s.MaxCapacity booked@(s.WaitlistedCount > 0 ? $" · {s.WaitlistedCount} waitlist" : "")</div>
+                            <div class="cap-bar"><div class="cap-fill @barClass" style="width:@pct%;"></div></div>
+                        </td>
+                        <td>
+                            @if (s.IsCancelled) { <span class="badge badge-abandoned">Cancelled</span> }
+                            else if (s.IsFull) { <span class="badge badge-messagetaken">Full</span> }
+                            else { <span class="badge badge-booked">Open</span> }
+                        </td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <a href="/portal/@tid/training?sessionId=@s.SessionId">Roster</a>
+                            @if (!s.IsCancelled)
+                            {
+                                <span style="color:var(--border); margin:0 .35rem;">·</span>
+                                <form method="post" asp-page-handler="CancelSession" style="display:inline;">
+                                    <input type="hidden" name="sessionId" value="@s.SessionId" />
+                                    <button type="submit" class="icon-btn" title="Cancel session">Cancel</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.SelectedSessionId))
+{
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:.75rem; margin-bottom:.75rem;">
+            <h2 style="margin:0;">Session roster (@Model.SelectedSessionId)</h2>
+            @if (Model.SelectedRoster.Any())
+            {
+                <a class="btn-sm" asp-page-handler="ExportCsv" asp-route-tenantId="@tid" asp-route-sessionId="@Model.SelectedSessionId">Export CSV</a>
+            }
+        </div>
+        @if (!Model.SelectedRoster.Any())
+        {
+            <div class="empty">No bookings for this session yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Name</th><th>Phone / Email</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in Model.SelectedRoster)
+                    {
+                        <tr>
+                            <td class="mono">@e.ReferenceId</td>
+                            <td>@e.CallerName</td>
+                            <td>
+                                <span class="mono">@e.CallerPhone</span>
+                                @if (!string.IsNullOrWhiteSpace(e.CallerEmail))
+                                {
+                                    <div style="font-size:.82rem; color:var(--muted);">@e.CallerEmail</div>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @(e.Status == "Confirmed" ? "badge-booked" : e.Status == "Waitlisted" ? "badge-messagetaken" : "badge-abandoned")">
+                                    @e.Status@(e.WaitlistPosition.HasValue ? $" #{e.WaitlistPosition}" : "")
+                                </span>
+                            </td>
+                            <td style="text-align:right;">
+                                @if (e.Status != "Cancelled")
+                                {
+                                    <form method="post" asp-page-handler="CancelEnrollment" style="display:inline;">
+                                        <input type="hidden" name="sessionId" value="@Model.SelectedSessionId" />
+                                        <input type="hidden" name="referenceId" value="@e.ReferenceId" />
+                                        <button type="submit" class="icon-btn">Cancel</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}

@@ -3,7 +3,8 @@
     public class TenantPromptContext
     {
         public TenantPromptContext(string TenantId, string BusinessName, string AgentName, string Location, string TimeZoneId, BusinessHours BusinessHours, string ToneInstructions, 
-            string ServiceArea, IReadOnlyList<TenantServiceInfo> Services, string OffTopicReply, string? PromptAdditions = null, string? ForbiddenTopics = null)
+            string ServiceArea, IReadOnlyList<TenantServiceInfo> Services, string OffTopicReply, string? PromptAdditions = null, string? ForbiddenTopics = null,
+            string EmergencyNumber = "911", bool Run24x7 = false, string? RecordingConsentText = null)
         {
             this.TenantId = TenantId;
             this.BusinessName = BusinessName;
@@ -17,6 +18,9 @@
             this.OffTopicReply = OffTopicReply;
             this.PromptAdditions = PromptAdditions;
             this.ForbiddenTopics = ForbiddenTopics;
+            this.EmergencyNumber = string.IsNullOrWhiteSpace(EmergencyNumber) ? "911" : EmergencyNumber;
+            this.Run24x7 = Run24x7;
+            this.RecordingConsentText = RecordingConsentText;
         }
         public string TenantId { get; }
         public string BusinessName { get; }
@@ -30,5 +34,8 @@
         public string OffTopicReply { get; }
         public string? PromptAdditions { get; }
         public string? ForbiddenTopics { get; }
+        public string EmergencyNumber { get; }
+        public bool Run24x7 { get; }
+        public string? RecordingConsentText { get; }
     }
 }

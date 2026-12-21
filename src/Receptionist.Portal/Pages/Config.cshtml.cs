@@ -1,10 +1,13 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Receptionist.Ai;
+using Receptionist.Portal.Auth;
 using Receptionist.Portal.Forms;
 
 namespace Receptionist.Portal.Pages;
 
+[Authorize(Policy = PortalPolicies.TenantOwnerOrAdmin)]
 public class ConfigModel : PageModel
 {
     private readonly ITenantConfigStore _configStore;

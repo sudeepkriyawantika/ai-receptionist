@@ -12,4 +12,6 @@ public sealed class OnboardForm
 
     // At least one number — so the tenant is reachable, and so there's something to collision-check.
     [Required] public string FirstPhoneNumber { get; set; } = "";
+
+    public string Template { get; set; } = "HealthAgency";   // HealthAgency | General
 }

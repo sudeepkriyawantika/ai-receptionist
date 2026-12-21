@@ -69,6 +69,7 @@ public sealed class SqlTenantConfigStore : ITenantConfigStore
         //         already holds (PropertyNameCaseInsensitive — the blob must round-trip identically).
         //         If it deserializes to null, throw naming the tenantId — the corrupt-row contract
         //         LoadAllAsync already uses.
-        return JsonSerializer.Deserialize<TenantEntry>(row.Json);
+        return JsonSerializer.Deserialize<TenantEntry>(row.Json, Json)
+            ?? throw new InvalidOperationException($"Corrupt tenant config row for '{row.TenantId}'.");
     }
 }

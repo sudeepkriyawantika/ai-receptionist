@@ -8,6 +8,7 @@ using Receptionist.Ai;
 using Receptionist.Ai.Booking;
 using Receptionist.Ai.CallControl;
 using Receptionist.Ai.CallLog;
+using Receptionist.Ai.Notifications;
 using Receptionist.Ai.Voice;
 using Receptionist.Infrastructure;
 using Receptionist.Telephony;
@@ -37,9 +38,7 @@ var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Tel
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
 
-var dbOptions = new DbContextOptionsBuilder<BookingDbContext>()
-    .UseSqlite(ReceptionistPaths.ConnectionString)   // BaseDirectory, same lesson as tenants.json
-    .Options;
+var dbOptions = ReceptionistDatabase.BuildOptions(configuration);
 
 // ── Build one isolated agent per tenant, all through the one factory ──────────
 await using (var db = new BookingDbContext(dbOptions))
@@ -101,16 +100,49 @@ async Task<ICalendarProvider> BuildProviderAsync(TenantConfig tc)
 }
 
 var providersByTenant = new Dictionary<string, ICalendarProvider>(StringComparer.OrdinalIgnoreCase);
+var emailSendersByTenant = new Dictionary<string, IEmailSender>(StringComparer.OrdinalIgnoreCase);
 foreach (var tc in store.All)
+{
     providersByTenant[tc.Tenant.TenantId] = await BuildProviderAsync(tc);
+    if (tc.Calendar.Provider == CalendarProviderKind.Graph &&
+        !string.IsNullOrWhiteSpace(graphCfg["ClientId"]) &&
+        !string.IsNullOrWhiteSpace(graphCfg["TenantId"]) &&
+        !string.IsNullOrWhiteSpace(graphCfg["ClientSecret"]))
+    {
+        var mailClient = GraphCalendarAuth.CreateClientFromStore(
+            graphCfg["ClientId"]!, graphCfg["TenantId"]!, graphCfg["ClientSecret"]!, tokenStore, tc.Tenant.TenantId);
+        emailSendersByTenant[tc.Tenant.TenantId] = new GraphEmailSender(mailClient, Console.WriteLine);
+        Console.WriteLine($"[email] {tc.Tenant.TenantId}: GraphEmailSender enabled");
+    }
+    else
+    {
+        emailSendersByTenant[tc.Tenant.TenantId] = new NoOpEmailSender();
+    }
+}
 
 Func<TenantPromptContext, ICalendarProvider> calendarFactory = tenant => providersByTenant[tenant.TenantId];
+
+var configStore = new SqlTenantConfigStore(dbOptions);
+var entriesByTenant = new Dictionary<string, TenantEntry>(StringComparer.OrdinalIgnoreCase);
+foreach (var tc in store.All)
+{
+    var e = await configStore.GetEntryAsync(tc.Tenant.TenantId, cts.Token);
+    if (e is not null) entriesByTenant[tc.Tenant.TenantId] = e;
+}
+
+using var smsHttp = new HttpClient();
+var smsSender = new TwilioSmsSender(smsHttp, twilioCfg.AccountSid, twilioCfg.AuthToken, twilioCfg.FromNumber ?? "", Console.WriteLine);
 
 var factory = new ReceptionistFactory(
     promptBuilder, embeddingClient, embeddingCache, cfg,
     tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
-    calendarFactory,                                    // ADD — was defaulting to null -> Fake
-    transferFactory: _ => new AmbientCallTransfer());
+    calendarFactory,
+    transferFactory: _ => new AmbientCallTransfer(),
+    intakeStoreFactory: tenant => new SqlIntakeStore(dbOptions, tenant.TenantId),
+    trainingStoreFactory: tenant => new SqlTrainingStore(dbOptions, tenant.TenantId),
+    emailFactory: tenant => emailSendersByTenant.GetValueOrDefault(tenant.TenantId) ?? new NoOpEmailSender(),
+    smsFactory: _ => smsSender,
+    tenantEntryLookup: id => entriesByTenant.GetValueOrDefault(id));
 
 var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
 foreach (var tc in store.All)
@@ -157,8 +189,6 @@ app.Map("/media", async (HttpContext context) =>
 
     // ONE object = the caller's mic AND speaker (IAudioInput + IAudioOutput).
     await using var media = new TwilioMediaStream(ws);
-
-    await media.StartedAsync.WaitAsync(TimeSpan.FromSeconds(5));
 
     await media.StartedAsync.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -228,7 +258,9 @@ app.Map("/media", async (HttpContext context) =>
                 EndedUtc: endedUtc,
                 Outcome: outcome,
                 ConfirmationId: rec?.ConfirmationId,
-                CallerPhone: string.IsNullOrWhiteSpace(media.From) ? null : media.From),                                    // populated when dialed->tenant routing lands
+                CallerPhone: string.IsNullOrWhiteSpace(media.From) ? null : media.From,
+                ReferenceId: rec?.ReferenceId,
+                FlowType: rec?.FlowType),
                 CancellationToken.None);
             logger.LogInformation("call {Outcome} call={CallId}", outcome, media.CallSid);
         }

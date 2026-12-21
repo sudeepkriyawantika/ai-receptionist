@@ -3,6 +3,9 @@
 @{
     ViewData["Title"] = Model.BusinessName;
     var tid = RouteData.Values["tenantId"];
+    TimeZoneInfo tz;
+    try { tz = TimeZoneInfo.FindSystemTimeZoneById(Model.TimeZoneId); }
+    catch { tz = TimeZoneInfo.Utc; }
 }
 
 <div class="breadcrumb">
@@ -13,42 +16,77 @@
 
 <div class="page-head">
     <h1>@Model.BusinessName</h1>
-    <div class="sub">Call log · all times UTC</div>
+    <div class="sub">Call log · local time (@Model.TimeZoneId)</div>
     <nav class="tabs">
+        <a href="/portal/@tid/overview">Overview</a>
+        <a href="/portal/@tid/inbox">Inbox</a>
+        <a href="/portal/@tid/training">Training</a>
         <a class="active" href="/portal/@tid/calls">Call log</a>
+        <a href="/portal/@tid/team">Team</a>
         <a href="/portal/@tid/config">Configuration</a>
     </nav>
 </div>
 
 <div class="card">
-    <h2>Recent calls</h2>
+    <div class="card-head" style="flex-wrap:wrap;">
+        <h2>Recent calls (@Model.Entries.Count)</h2>
+        <form method="get" style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+            <input type="text" name="q" value="@Model.SearchQuery" placeholder="Search phone or ref #" style="width:200px;" />
+            <select name="outcome" style="width:180px;">
+                <option value="">All outcomes</option>
+                @foreach (var o in Enum.GetNames<Receptionist.Ai.CallLog.CallOutcome>())
+                {
+                    <option value="@o" selected="@(Model.OutcomeFilter == o)">@o</option>
+                }
+            </select>
+            <button type="submit" class="btn-sm">Filter</button>
+        </form>
+    </div>
+
     @if (!Model.Entries.Any())
     {
-        <div class="empty">No calls yet.</div>
+        <div class="empty">No matching calls found.</div>
     }
     else
     {
         <table class="table">
             <thead>
                 <tr>
-                    <th>Started</th>
-                    <th>Ended</th>
+                    <th>Started (local)</th>
                     <th class="num">Duration</th>
                     <th>Outcome</th>
                     <th>Caller</th>
-                    <th>Confirmation</th>
+                    <th>Reference / Confirmation</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var e in Model.Entries)
                 {
+                    var localStart = TimeZoneInfo.ConvertTime(e.StartedUtc, tz);
+                    var refId = e.ReferenceId ?? e.ConfirmationId;
+                    var link = e.FlowType switch
+                    {
+                        "Referral" => $"/portal/{tid}/inbox?tab=referrals",
+                        "JobApplication" => $"/portal/{tid}/inbox?tab=applicants",
+                        "Message" => $"/portal/{tid}/inbox?tab=messages",
+                        "Training" => $"/portal/{tid}/training",
+                        _ => null
+                    };
                     <tr>
-                        <td class="mono">@e.StartedUtc.ToString("yyyy-MM-dd HH:mm")</td>
-                        <td class="mono">@e.EndedUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="mono" title="UTC: @e.StartedUtc.ToString("yyyy-MM-dd HH:mm")">@localStart.ToString("yyyy-MM-dd HH:mm")</td>
                         <td class="num mono">@((e.EndedUtc - e.StartedUtc).ToString(@"mm\:ss"))</td>
                         <td><span class="badge badge-@(e.Outcome.ToString().ToLowerInvariant())">@e.Outcome</span></td>
-                        <td>@(e.CallerPhone ?? "—")</td>
-                        <td>@(e.ConfirmationId ?? "—")</td>
+                        <td class="mono">@(e.CallerPhone ?? "—")</td>
+                        <td class="mono">
+                            @if (!string.IsNullOrWhiteSpace(refId) && link is not null)
+                            {
+                                <a href="@link">@refId</a>
+                            }
+                            else
+                            {
+                                @(refId ?? "—")
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>

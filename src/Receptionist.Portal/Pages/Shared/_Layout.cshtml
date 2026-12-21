@@ -1,20 +1,59 @@
-﻿<!DOCTYPE html>
+﻿@using Receptionist.Infrastructure
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · Receptionist Portal</title>
+    <script>
+        (function () {
+            var t = localStorage.getItem('rp-theme');
+            if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
     <header class="appbar">
         <div class="appbar-inner">
             <a class="brand" href="/"><span class="dot"></span>AI Assistant</a>
-            <a class="home" href="/">Tenants</a>
+            <div style="display:flex; align-items:center; gap:.85rem;">
+                <button type="button" class="theme-btn" id="themeToggle" title="Toggle light/dark theme">Theme</button>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    @if (User.IsInRole(PortalRoles.PlatformAdmin))
+                    {
+                        <a class="home" href="/">Tenants</a>
+                        <span class="role-pill">Admin</span>
+                    }
+                    <span class="user-email">@User.Identity.Name</span>
+                    <form method="post" asp-page="/Account/Logout" style="margin:0;">
+                        <button type="submit" class="logout-btn">Sign out</button>
+                    </form>
+                }
+            </div>
         </div>
     </header>
     <main class="container">
         @RenderBody()
     </main>
+    <script>
+        (function () {
+            var btn = document.getElementById('themeToggle');
+            if (!btn) return;
+            function label() {
+                var cur = document.documentElement.getAttribute('data-theme');
+                btn.textContent = cur === 'dark' ? 'Light' : cur === 'light' ? 'Dark' : 'Theme';
+            }
+            label();
+            btn.addEventListener('click', function () {
+                var cur = document.documentElement.getAttribute('data-theme');
+                var next = cur === 'dark' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', next);
+                localStorage.setItem('rp-theme', next);
+                label();
+            });
+        })();
+    </script>
 </body>
 </html>

@@ -26,7 +26,10 @@ public static class TenantConfigMapper
                 DurationMinutes: s.DurationMinutes, PriceInfo: s.PriceInfo)).ToList(),
             ForbiddenTopics: entry.ForbiddenTopics,
             OffTopicReply: entry.OffTopicReply,
-            PromptAdditions: entry.PromptAdditions);
+            PromptAdditions: entry.PromptAdditions,
+            EmergencyNumber: string.IsNullOrWhiteSpace(entry.EmergencyNumber) ? "911" : entry.EmergencyNumber,
+            Run24x7: entry.Run24x7,
+            RecordingConsentText: entry.RecordingConsentText);
 
         return new TenantConfig(
             context, entry.Faq.ToArray(), entry.PhoneNumbers,

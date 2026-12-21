@@ -58,7 +58,10 @@ public sealed class PromptBuilder : IPromptBuilder
             BusinessHours = FormatBusinessHours(tenant.BusinessHours),
             Services = tenant.Services,
             ForbiddenTopics = tenant.ForbiddenTopics,
-            PromptAdditions = tenant.PromptAdditions
+            PromptAdditions = tenant.PromptAdditions,
+            EmergencyNumber = tenant.EmergencyNumber,
+            Run24x7 = tenant.Run24x7,
+            RecordingConsentText = tenant.RecordingConsentText
         });
         return renderedPrompt;
     }
