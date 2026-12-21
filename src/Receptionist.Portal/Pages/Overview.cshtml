@@ -1,0 +1,78 @@
+@page "/portal/{tenantId}/overview"
+@model Receptionist.Portal.Pages.OverviewModel
+@{
+    ViewData["Title"] = $"{Model.BusinessName} · Overview";
+    var tid = RouteData.Values["tenantId"];
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    @Model.BusinessName
+</div>
+
+<div class="page-head">
+    <h1>@Model.BusinessName</h1>
+    <div class="sub">Operations overview</div>
+    <nav class="tabs">
+        <a class="active" href="/portal/@tid/overview">Overview</a>
+        <a href="/portal/@tid/inbox">Inbox</a>
+        <a href="/portal/@tid/training">Training</a>
+        <a href="/portal/@tid/calls">Call log</a>
+        <a href="/portal/@tid/team">Team</a>
+        <a href="/portal/@tid/config">Configuration</a>
+    </nav>
+</div>
+
+<div class="kpi-grid">
+    <a class="kpi-card @(Model.UrgentOpenCount > 0 ? "kpi-urgent" : "")" href="/portal/@tid/inbox?tab=urgent">
+        <div class="kpi-label">Urgent issues</div>
+        <div class="kpi-value">@Model.UrgentOpenCount</div>
+    </a>
+    <a class="kpi-card" href="/portal/@tid/inbox?tab=referrals">
+        <div class="kpi-label">Pending referrals</div>
+        <div class="kpi-value">@Model.PendingReferralsCount</div>
+    </a>
+    <a class="kpi-card" href="/portal/@tid/inbox?tab=applicants">
+        <div class="kpi-label">New applicants</div>
+        <div class="kpi-value">@Model.NewApplicationsCount</div>
+    </a>
+    <a class="kpi-card" href="/portal/@tid/training">
+        <div class="kpi-label">Upcoming sessions</div>
+        <div class="kpi-value">@Model.UpcomingSessionsCount</div>
+    </a>
+    <a class="kpi-card" href="/portal/@tid/calls">
+        <div class="kpi-label">Calls (7 days)</div>
+        <div class="kpi-value">@Model.CallsLast7Days</div>
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <h2>Open urgent alerts</h2>
+        <a class="btn-sm" href="/portal/@tid/inbox?tab=urgent">Open Inbox</a>
+    </div>
+    @if (!Model.RecentUrgent.Any())
+    {
+        <div class="empty">No open urgent issues — all clear.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Ref</th><th>Caller</th><th>Issue</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in Model.RecentUrgent)
+                {
+                    <tr class="urgent-row">
+                        <td class="mono">@m.ReferenceId</td>
+                        <td>@m.CallerName<br /><span class="mono" style="font-size:.8rem;">@m.CallerPhone</span></td>
+                        <td>@m.MessageText</td>
+                        <td><span class="badge badge-abandoned">@m.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>

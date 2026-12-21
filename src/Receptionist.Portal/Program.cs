@@ -1,101 +1,112 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Receptionist.Ai;
 using Receptionist.Ai.Booking;
 using Receptionist.Ai.CallLog;
+using Receptionist.Ai.Intake;
 using Receptionist.Infrastructure;
+using Receptionist.Portal.Auth;
 using Receptionist.Portal.OAuth;
-using System.Security.Cryptography;
-using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ── Shared STORAGE, not a shared process — same db the voice host writes ──
-var dbOptions = new DbContextOptionsBuilder<BookingDbContext>()
-    .UseSqlite(ReceptionistPaths.ConnectionString)
-    .Options;
+// ── Shared Azure SQL Database (single source of truth) ──
+var connStr = ReceptionistDatabase.GetConnectionString(builder.Configuration);
+var dbOptions = ReceptionistDatabase.BuildSqlServerOptions(connStr);
 
-await using (var db = new BookingDbContext(dbOptions)) await db.Database.MigrateAsync();
+builder.Services.AddSingleton(dbOptions);
+builder.Services.AddDbContext<BookingDbContext>(o =>
+    o.UseSqlServer(connStr, sql => sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
+builder.Services.AddDbContext<PortalIdentityDbContext>(o =>
+    o.UseSqlServer(connStr, sql => sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
 
-builder.Services.AddRazorPages();
+// ── ASP.NET Core Identity + Multi-Tenant RBAC ──
+builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
+    {
+        options.Password.RequiredLength = 8;
+        options.Password.RequireNonAlphanumeric = false;
+        options.User.RequireUniqueEmail = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    })
+    .AddEntityFrameworkStores<PortalIdentityDbContext>()
+    .AddDefaultTokenProviders();
 
-// SHIFT #1 — DI instead of closures. The minimal-API version captured `store`/`callLogStore`
-// as locals. Razor Pages builds each PageModel PER REQUEST from the container, so instead we
-// REGISTER the stores and the PageModel asks for them in its constructor.
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.ExpireTimeSpan = TimeSpan.FromHours(12);
+    options.SlidingExpiration = true;
+});
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IPortalAccessStore>(_ => new SqlPortalAccessStore(dbOptions));
+builder.Services.AddScoped<IAuthorizationHandler, TenantAccessHandler>();
+
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
+    options.AddPolicy(PortalPolicies.PlatformAdminOnly, p =>
+        p.RequireRole(PortalRoles.PlatformAdmin));
+
+    options.AddPolicy(PortalPolicies.TenantViewer, p =>
+        p.AddRequirements(new TenantAccessRequirement(requireOwnerOrAdmin: false)));
+
+    options.AddPolicy(PortalPolicies.TenantOwnerOrAdmin, p =>
+        p.AddRequirements(new TenantAccessRequirement(requireOwnerOrAdmin: true)));
+});
+
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AllowAnonymousToPage("/Account/Login");
+    options.Conventions.AllowAnonymousToPage("/Account/ForgotPassword");
+    options.Conventions.AllowAnonymousToPage("/Account/ResetPassword");
+    options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
+    options.Conventions.AllowAnonymousToPage("/Apply/Upload");
+    options.Conventions.AllowAnonymousToPage("/Error");
+    options.Conventions.AuthorizePage("/Onboard", PortalPolicies.PlatformAdminOnly);
+});
+
+// ── Domain stores ──
 builder.Services.AddSingleton<ICallLogStore>(_ => new SqlCallLogStore(dbOptions));
 builder.Services.AddSingleton<ITenantConfigStore>(_ => new SqlTenantConfigStore(dbOptions));
-
-builder.Services.AddSingleton<Receptionist.Portal.OAuth.OAuthStateStore>();
+builder.Services.AddSingleton<IResumeStorage>(_ => new LocalResumeStorage());
+builder.Services.AddSingleton<OAuthStateStore>();
 
 var keyRing = new DirectoryInfo(ReceptionistPaths.DataProtectionKeyDir);
 var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
-
 builder.Services.AddSingleton<ICalendarTokenStore>(_ => new SqlCalendarTokenStore(dbOptions, protector));
-
-// TenantStore needs an async load → build it here, register the instance.
-// (Boot snapshot, like the voice host. Switch to a live read when step E edits config.)
-var store = new TenantStore(
-    await new SqlTenantConfigStore(dbOptions).LoadAllAsync(CancellationToken.None));
-builder.Services.AddSingleton(store);
 
 var app = builder.Build();
 
-var operatorPassword = app.Configuration["Portal:OperatorPassword"]
-    ?? throw new InvalidOperationException(
-        "Portal:OperatorPassword not set. Run: dotnet user-secrets set \"Portal:OperatorPassword\" \"<pw>\"");
+// Ensure Identity + Domain schemas exist in dev and seed roles / optional initial admin
+if (app.Environment.IsDevelopment())
+{
+    await using var db = new BookingDbContext(dbOptions);
+    await db.Database.MigrateAsync();
 
-app.UseHttpsRedirection();   // Basic is HTTPS-only — base64 is NOT encryption
+    using var scope = app.Services.CreateScope();
+    var idDb = scope.ServiceProvider.GetRequiredService<PortalIdentityDbContext>();
+    await PortalIdentityDbInitializer.EnsureSchemaAsync(idDb);
+}
 
+await PortalIdentitySeeder.SeedAsync(app.Services, app.Configuration);
+
+app.UseHttpsRedirection();
 app.UseStaticFiles();
 
-app.Use(async (context, next) =>
-{
-    // Health probe stays open — a monitor shouldn't need the operator password.
-    if (context.Request.Path == "/health")
-    {
-        await next(context);
-        return;
-    }
+app.UseAuthentication();
+app.UseAuthorization();
 
-    // THE missing piece — the 401 + header that makes the browser show its login box.
-    void Challenge()
-    {
-        context.Response.StatusCode = 401;
-        context.Response.Headers.WWWAuthenticate = "Basic realm=\"Receptionist Portal\"";
-    }
-
-    string? auth = context.Request.Headers.Authorization;
-    if (auth is null || !auth.StartsWith("Basic ", StringComparison.Ordinal))
-    {
-        Challenge();                 // no/invalid header -> ask for credentials
-        return;
-    }
-
-    string supplied;
-    try
-    {
-        var raw = Encoding.UTF8.GetString(Convert.FromBase64String(auth["Basic ".Length..]));
-        supplied = raw[(raw.IndexOf(':') + 1)..];   // ignore username; password after first ':'
-    }
-    catch (FormatException)
-    {
-        Challenge();                 // malformed base64 -> challenge, never 500 or fall through
-        return;
-    }
-
-    bool ok = CryptographicOperations.FixedTimeEquals(
-        Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(operatorPassword));
-    if (ok)
-    {
-        await next(context);         // the ONE success path
-        return;
-    }
-
-    Challenge();                     // wrong password -> re-challenge
-});
-
-
-app.MapRazorPages();                      // routes to Pages/*.cshtml via their @page directive
+app.MapRazorPages();
 
 var googleSecretPath = Path.Combine(AppContext.BaseDirectory, "google_client_secret.json");
 
@@ -107,18 +118,18 @@ app.MapGet("/portal/{tenantId}/calendar/google/connect",
         var ds = new SqlGoogleDataStore(tokens, tenantId);
         var url = await GoogleCalendarAuth.BuildAuthorizationUrlAsync(googleSecretPath, ds, redirectUri, state, ct);
         return Results.Redirect(url);
-    });
+    }).RequireAuthorization(PortalPolicies.TenantOwnerOrAdmin);
 
 app.MapGet("/oauth/google/callback",
     async (string? code, string? state, string? error, HttpContext ctx,
            ICalendarTokenStore tokens, ITenantConfigStore configs, OAuthStateStore states, CancellationToken ct) =>
     {
         if (error is not null || code is null || state is null)
-            return Results.Redirect("/?calendar=failed");                 // tenant unknown on a bad state
+            return Results.Redirect("/?calendar=failed");
         if (!states.TryConsume(state, out var tenantId, out _))
-            return Results.BadRequest("Invalid or expired OAuth state.");  // CSRF guard
+            return Results.BadRequest("Invalid or expired OAuth state.");
 
-        var redirectUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}/oauth/google/callback";   // MUST match step 1
+        var redirectUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}/oauth/google/callback";
         var ds = new SqlGoogleDataStore(tokens, tenantId);
         await GoogleCalendarAuth.ExchangeCodeAsync(googleSecretPath, ds, tenantId, code, redirectUri, ct);
 
@@ -139,7 +150,7 @@ app.MapGet("/portal/{tenantId}/calendar/graph/connect",
         var url = await GraphCalendarAuth.BuildAuthorizationUrlAsync(
             g["ClientId"]!, g["TenantId"]!, g["ClientSecret"]!, tokens, tenantId, redirectUri, state, ct);
         return Results.Redirect(url);
-    });
+    }).RequireAuthorization(PortalPolicies.TenantOwnerOrAdmin);
 
 app.MapGet("/oauth/graph/callback",
     async (string? code, string? state, string? error, HttpContext ctx,
@@ -163,6 +174,6 @@ app.MapGet("/oauth/graph/callback",
         return Results.Redirect($"/portal/{tenantId}/config?calendar=connected");
     });
 
-app.MapGet("/health", () => "ok");
+app.MapGet("/health", () => "ok").AllowAnonymous();
 
 app.Run();

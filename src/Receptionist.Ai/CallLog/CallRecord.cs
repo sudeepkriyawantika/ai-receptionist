@@ -12,40 +12,83 @@ public sealed class CallRecord
     public bool AnyToolFired { get; private set; }
 
     // Called by the filter AFTER the tool ran, with the tool name + its JSON result string.
-    public bool MessageTaken { get; private set; }   // add alongside the other flags
+    public bool MessageTaken { get; private set; }
+    public bool ReferralTaken { get; private set; }
+    public bool ApplicationReceived { get; private set; }
+    public bool TrainingBooked { get; private set; }
+    public bool TrainingWaitlisted { get; private set; }
+    public bool TrainingCancelled { get; private set; }
+    public string? ReferenceId { get; private set; }
+    public string? FlowType { get; private set; }
 
     public void Observe(string toolName, string? resultJson)
     {
         AnyToolFired = true;
 
-        // Only these three tools carry an outcome — gate on NAME before parsing, so we never
-        // JsonDocument.Parse an unrelated (possibly non-JSON) tool result.
-        if (toolName is not ("book_appointment" or "transfer_to_human" or "take_message")) return;
+        if (toolName is not (
+            "book_appointment" or "transfer_to_human" or "take_message" or
+            "submit_provider_referral" or "leave_patient_message" or "submit_job_application" or
+            "book_training_seat" or "join_training_waitlist" or "cancel_training_booking" or
+            "reschedule_training_booking"))
+            return;
+
         if (string.IsNullOrEmpty(resultJson)) return;
 
         JsonElement root;
         try { using var doc = JsonDocument.Parse(resultJson); root = doc.RootElement.Clone(); }
         catch (JsonException) { return; }   // malformed result never breaks the call
 
+        bool IsSuccess() => root.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
+        string? RefId() => root.TryGetProperty("referenceId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+
         switch (toolName)
         {
             case "book_appointment" when root.TryGetProperty("confirmationId", out var cid):
-                Booked = true; ConfirmationId = cid.GetString();   // GetString, not GetRawText
+                Booked = true; ConfirmationId = cid.GetString(); FlowType = "Booking";
                 break;
             case "transfer_to_human" when root.TryGetProperty("transferred", out var t) && t.GetBoolean():
                 Transferred = true;
                 break;
-            case "take_message" when root.TryGetProperty("success", out var s) && s.GetBoolean():
-                MessageTaken = true;
+            case "take_message" when IsSuccess():
+                MessageTaken = true; ReferenceId ??= RefId(); FlowType ??= "Message";
+                break;
+            case "leave_patient_message" when IsSuccess():
+                MessageTaken = true; ReferenceId = RefId() ?? ReferenceId; FlowType = "Message";
+                break;
+            case "submit_provider_referral" when IsSuccess():
+                ReferralTaken = true; ReferenceId = RefId() ?? ReferenceId; FlowType = "Referral";
+                break;
+            case "submit_job_application" when IsSuccess():
+                ApplicationReceived = true; ReferenceId = RefId() ?? ReferenceId; FlowType = "JobApplication";
+                break;
+            case "book_training_seat" or "reschedule_training_booking" when IsSuccess():
+                var status = root.TryGetProperty("status", out var st) ? st.GetString() : null;
+                if (string.Equals(status, "Waitlisted", StringComparison.OrdinalIgnoreCase))
+                    TrainingWaitlisted = true;
+                else
+                    TrainingBooked = true;
+                ReferenceId = RefId() ?? ReferenceId;
+                FlowType = "Training";
+                break;
+            case "join_training_waitlist" when IsSuccess():
+                TrainingWaitlisted = true; ReferenceId = RefId() ?? ReferenceId; FlowType = "Training";
+                break;
+            case "cancel_training_booking" when IsSuccess():
+                TrainingCancelled = true; ReferenceId = RefId() ?? ReferenceId; FlowType = "Training";
                 break;
         }
     }
 
-    // Tool-only outcome. Floor is Handled; the /media bracket (step 3) downgrades to
-    // Abandoned when the call saw zero caller turns (turn count lives in the loop, not here).
+    // Tool-only outcome. Floor is Handled; the /media bracket downgrades to
+    // Abandoned when the call saw zero caller turns.
     public CallOutcome DeriveOutcome()
     {
         if (Booked) return CallOutcome.Booked;
+        if (TrainingBooked) return CallOutcome.TrainingBooked;
+        if (ReferralTaken) return CallOutcome.ReferralTaken;
+        if (ApplicationReceived) return CallOutcome.ApplicationReceived;
+        if (TrainingWaitlisted) return CallOutcome.TrainingWaitlisted;
+        if (TrainingCancelled) return CallOutcome.TrainingCancelled;
         if (Transferred) return CallOutcome.Transferred;
         if (MessageTaken) return CallOutcome.MessageTaken;
         return CallOutcome.Handled;

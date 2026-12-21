@@ -24,9 +24,7 @@ var graphCfg = configuration.GetSection("Graph");
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // graceful Ctrl+C
 
-var dbOptions = new DbContextOptionsBuilder<BookingDbContext>()
-    .UseSqlite(ReceptionistPaths.ConnectionString)  // BaseDirectory, same lesson as tenants.json
-    .Options;
+var dbOptions = ReceptionistDatabase.BuildOptions(configuration);
 
 // ── Build one isolated agent per tenant, all through the one factory ──────────
 await using (var db = new BookingDbContext(dbOptions))
@@ -109,9 +107,20 @@ Func<TenantPromptContext, ICallTransfer> transferFactory = tenant =>
     return string.IsNullOrWhiteSpace(num) ? new NoOpCallTransfer() : new ConsoleCallTransfer(num);
 };
 
+var configStore = new SqlTenantConfigStore(dbOptions);
+var entriesByTenant = new Dictionary<string, TenantEntry>(StringComparer.OrdinalIgnoreCase);
+foreach (var tc in store.All)
+{
+    var e = await configStore.GetEntryAsync(tc.Tenant.TenantId, cts.Token);
+    if (e is not null) entriesByTenant[tc.Tenant.TenantId] = e;
+}
+
 var factory = new ReceptionistFactory(promptBuilder, embeddingClient, embeddingCache, cfg,
        tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
-       calendarFactory, transferFactory);
+       calendarFactory, transferFactory,
+       intakeStoreFactory: tenant => new SqlIntakeStore(dbOptions, tenant.TenantId),
+       trainingStoreFactory: tenant => new SqlTrainingStore(dbOptions, tenant.TenantId),
+       tenantEntryLookup: id => entriesByTenant.GetValueOrDefault(id));
 
 var agents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
 foreach (var tc in store.All)

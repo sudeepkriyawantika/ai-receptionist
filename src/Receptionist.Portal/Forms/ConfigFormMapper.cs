@@ -22,7 +22,27 @@ public static class ConfigFormMapper
         OpenDays = e.BusinessHours.OpenDays.ToList(),
         PhoneNumbersText = string.Join("\n", e.PhoneNumbers),
         FaqText = string.Join("\n", e.Faq),
-        Services = ToServiceForms(e.Services)
+        Services = ToServiceForms(e.Services),
+
+        Run24x7 = e.Run24x7,
+        FlowStandardBooking = e.EnabledFlows?.StandardBooking ?? true,
+        FlowProviderReferral = e.EnabledFlows?.ProviderReferral ?? false,
+        FlowPatientMessage = e.EnabledFlows?.PatientMessage ?? false,
+        FlowJobApplication = e.EnabledFlows?.JobApplication ?? false,
+        FlowTrainingBooking = e.EnabledFlows?.TrainingBooking ?? false,
+        RecordingConsentText = e.RecordingConsentText,
+
+        OwnerEmail = e.Notifications?.OwnerEmail,
+        UrgentAlertEmail = e.Notifications?.UrgentAlertEmail,
+        OwnerSmsNumber = e.Notifications?.OwnerSmsNumber,
+        TwilioFromNumber = e.Notifications?.TwilioFromNumber,
+        ResumeSubmissionEmail = e.Notifications?.ResumeSubmissionEmail,
+        ResumeSubmissionUrl = e.Notifications?.ResumeSubmissionUrl,
+        ReferencePrefix = e.Notifications?.ReferencePrefix ?? "REF",
+
+        DefaultMaxSeatsPerSession = e.Training?.DefaultMaxSeatsPerSession ?? 20,
+        AllowWaitlist = e.Training?.AllowWaitlist ?? true,
+        AllowSelfReschedule = e.Training?.AllowSelfReschedule ?? true
     };
 
     public static void ApplyTo(ConfigForm form, TenantEntry e)
@@ -46,8 +66,38 @@ public static class ConfigFormMapper
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
 
+        e.Run24x7 = form.Run24x7;
+        e.RecordingConsentText = NullIfEmpty(form.RecordingConsentText);
+        e.EnabledFlows = new EnabledFlowsEntry
+        {
+            StandardBooking = form.FlowStandardBooking,
+            ProviderReferral = form.FlowProviderReferral,
+            PatientMessage = form.FlowPatientMessage,
+            JobApplication = form.FlowJobApplication,
+            TrainingBooking = form.FlowTrainingBooking
+        };
+        e.Notifications = new NotificationSettingsEntry
+        {
+            OwnerEmail = NullIfEmpty(form.OwnerEmail),
+            UrgentAlertEmail = NullIfEmpty(form.UrgentAlertEmail),
+            OwnerSmsNumber = NullIfEmpty(form.OwnerSmsNumber),
+            TwilioFromNumber = NullIfEmpty(form.TwilioFromNumber),
+            ResumeSubmissionEmail = NullIfEmpty(form.ResumeSubmissionEmail),
+            ResumeSubmissionUrl = NullIfEmpty(form.ResumeSubmissionUrl),
+            ReferencePrefix = string.IsNullOrWhiteSpace(form.ReferencePrefix) ? "REF" : form.ReferencePrefix.Trim().ToUpperInvariant()
+        };
+        e.Training = new TrainingSettingsEntry
+        {
+            DefaultMaxSeatsPerSession = Math.Clamp(form.DefaultMaxSeatsPerSession, 1, 500),
+            AllowWaitlist = form.AllowWaitlist,
+            AllowSelfReschedule = form.AllowSelfReschedule
+        };
+
         ApplyListsTo(form, e);
     }
+
+    private static string? NullIfEmpty(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static List<ServiceForm> ToServiceForms(IEnumerable<ServiceEntry> services) =>
     services.Select(s => new ServiceForm

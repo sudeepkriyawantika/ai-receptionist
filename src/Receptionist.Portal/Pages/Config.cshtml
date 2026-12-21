@@ -17,7 +17,11 @@
     <h1>@Model.Entry.BusinessName</h1>
     <div class="sub">Configuration</div>
     <nav class="tabs">
+        <a href="/portal/@tid/overview">Overview</a>
+        <a href="/portal/@tid/inbox">Inbox</a>
+        <a href="/portal/@tid/training">Training</a>
         <a href="/portal/@tid/calls">Call log</a>
+        <a href="/portal/@tid/team">Team</a>
         <a class="active" href="/portal/@tid/config">Configuration</a>
     </nav>
 </div>
@@ -172,6 +176,70 @@
         {
             <div class="empty">No services yet — click <strong>+ Add service</strong>.</div>
         }
+    </div>
+
+    <div class="card">
+        <h2>Health Agency Flows &amp; 24/7 Mode</h2>
+        <div class="field-grid">
+            <div class="field wide">
+                <div class="days">
+                    <label class="day"><input type="checkbox" asp-for="Form.Run24x7" /> Run intake flows 24/7</label>
+                    <label class="day"><input type="checkbox" asp-for="Form.FlowStandardBooking" /> Standard 1:1 Booking</label>
+                    <label class="day"><input type="checkbox" asp-for="Form.FlowProviderReferral" /> Provider Referrals</label>
+                    <label class="day"><input type="checkbox" asp-for="Form.FlowPatientMessage" /> Patient Messages / Issues</label>
+                    <label class="day"><input type="checkbox" asp-for="Form.FlowJobApplication" /> Job Applicants</label>
+                    <label class="day"><input type="checkbox" asp-for="Form.FlowTrainingBooking" /> Multi-Seat Training</label>
+                </div>
+            </div>
+            <div class="field wide">
+                <label asp-for="Form.RecordingConsentText">Recording consent / disclosure text</label>
+                <textarea asp-for="Form.RecordingConsentText" rows="2" placeholder="Optional AI and recording notice spoken at call start"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Notifications &amp; Training Defaults</h2>
+        <div class="field-grid">
+            <div class="field">
+                <label asp-for="Form.OwnerEmail">Owner email</label>
+                <input asp-for="Form.OwnerEmail" type="email" placeholder="owner@agency.com" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.UrgentAlertEmail">Urgent alert email (optional)</label>
+                <input asp-for="Form.UrgentAlertEmail" type="email" placeholder="oncall@agency.com" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.OwnerSmsNumber">Owner urgent SMS number</label>
+                <input asp-for="Form.OwnerSmsNumber" placeholder="+1 973 555 0100" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.TwilioFromNumber">Twilio From number (override)</label>
+                <input asp-for="Form.TwilioFromNumber" placeholder="+1 973 555 0199" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.ResumeSubmissionEmail">Resume submission email</label>
+                <input asp-for="Form.ResumeSubmissionEmail" type="email" placeholder="careers@agency.com" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.ResumeSubmissionUrl">Resume upload URL (optional)</label>
+                <input asp-for="Form.ResumeSubmissionUrl" placeholder="https://portal/apply/upload/..." />
+            </div>
+            <div class="field">
+                <label asp-for="Form.ReferencePrefix">Reference # prefix</label>
+                <input asp-for="Form.ReferencePrefix" placeholder="VH" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.DefaultMaxSeatsPerSession">Default max seats / training session</label>
+                <input asp-for="Form.DefaultMaxSeatsPerSession" type="number" min="1" max="500" />
+            </div>
+            <div class="field wide">
+                <div class="days">
+                    <label class="day"><input type="checkbox" asp-for="Form.AllowWaitlist" /> Allow waitlist when training session is full</label>
+                    <label class="day"><input type="checkbox" asp-for="Form.AllowSelfReschedule" /> Allow callers to reschedule via phone</label>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="card">

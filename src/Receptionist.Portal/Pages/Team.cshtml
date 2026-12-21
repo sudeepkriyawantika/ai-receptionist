@@ -1,0 +1,96 @@
+@page "/portal/{tenantId}/team"
+@model Receptionist.Portal.Pages.TeamModel
+@{
+    ViewData["Title"] = $"{Model.BusinessName} · Team";
+    var tid = RouteData.Values["tenantId"];
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    @Model.BusinessName
+</div>
+
+<div class="page-head">
+    <h1>@Model.BusinessName</h1>
+    <div class="sub">Team &amp; access control</div>
+    <nav class="tabs">
+        <a href="/portal/@tid/overview">Overview</a>
+        <a href="/portal/@tid/inbox">Inbox</a>
+        <a href="/portal/@tid/training">Training</a>
+        <a href="/portal/@tid/calls">Call log</a>
+        <a class="active" href="/portal/@tid/team">Team</a>
+        <a href="/portal/@tid/config">Configuration</a>
+    </nav>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Banner))
+{
+    <div class="banner">@Model.Banner</div>
+}
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="errors">@Model.ErrorMessage</div>
+}
+
+<div class="card">
+    <h2>Add team member</h2>
+    <form method="post" asp-page-handler="AddMember">
+        <div class="field-grid">
+            <div class="field">
+                <label asp-for="InviteEmail">Email</label>
+                <input asp-for="InviteEmail" type="email" placeholder="owner@agency.com" required />
+            </div>
+            <div class="field">
+                <label asp-for="InviteRole">Role</label>
+                <select asp-for="InviteRole">
+                    <option value="TenantOwner">TenantOwner (full agency access)</option>
+                    <option value="TenantStaff">TenantStaff (inbox, training, calls)</option>
+                </select>
+            </div>
+            <div class="field wide">
+                <label asp-for="TempPassword">Temporary password (for new users only)</label>
+                <input asp-for="TempPassword" type="password" placeholder="At least 8 characters" />
+                <div class="hint">Leave blank if the user already has an account.</div>
+            </div>
+        </div>
+        <div class="page-actions">
+            <button type="submit" class="btn">Grant access</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Agency members</h2>
+    @if (!Model.Members.Any())
+    {
+        <div class="empty">No agency users assigned yet.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr><th>Email</th><th>Role</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in Model.Members)
+                {
+                    <tr>
+                        <td>@m.Email</td>
+                        <td><span class="badge badge-transferred">@m.Role</span></td>
+                        <td>
+                            <span class="badge @(m.IsActive ? "badge-booked" : "badge-abandoned")">@(m.IsActive ? "Active" : "Disabled")</span>
+                        </td>
+                        <td style="text-align:right;">
+                            <form method="post" asp-page-handler="Toggle" style="display:inline;">
+                                <input type="hidden" name="id" value="@m.Id" />
+                                <input type="hidden" name="activate" value="@(!m.IsActive)" />
+                                <button type="submit" class="btn-sm">@(m.IsActive ? "Revoke" : "Restore")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>

@@ -43,6 +43,15 @@
         </div>
 
         <div class="field">
+            <label asp-for="Form.Template">Industry template</label>
+            <select asp-for="Form.Template">
+                <option value="HealthAgency">Home Healthcare Agency (24/7 flows, referrals, messages, jobs, training)</option>
+                <option value="General">General Business (standard 1:1 bookings)</option>
+            </select>
+            <div class="hint">Pre-fills recommended defaults; you can adjust everything on the next screen.</div>
+        </div>
+
+        <div class="field">
             <label asp-for="Form.FirstPhoneNumber">Phone number</label>
             <input asp-for="Form.FirstPhoneNumber" placeholder="+1 973 555 0100" />
             <span asp-validation-for="Form.FirstPhoneNumber"></span>
