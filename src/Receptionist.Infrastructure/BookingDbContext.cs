@@ -1,8 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 
 namespace Receptionist.Infrastructure;
 
-public sealed class BookingDbContext : DbContext
+public sealed class BookingDbContext : DbContext, IDataProtectionKeyContext
 {
     public BookingDbContext(DbContextOptions<BookingDbContext> options) : base(options) { }
 
@@ -11,6 +12,9 @@ public sealed class BookingDbContext : DbContext
     public DbSet<EmbeddingRow> Embeddings => Set<EmbeddingRow>();
     public DbSet<CallLogRow> CallLogs => Set<CallLogRow>();
     public DbSet<TenantConfigRow> TenantConfigs => Set<TenantConfigRow>();
+
+    // Shared Data Protection key ring (persisted here so both App Services use the SAME keys).
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     // Health Agency intake tables
     public DbSet<ProviderReferralRow> ProviderReferrals => Set<ProviderReferralRow>();

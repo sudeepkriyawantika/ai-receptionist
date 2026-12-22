@@ -37,9 +37,11 @@
 
         <div class="field">
             <label asp-for="Form.TimeZoneId">Time zone</label>
-            <input asp-for="Form.TimeZoneId" placeholder="America/New_York" />
+            <select asp-for="Form.TimeZoneId" asp-items="Receptionist.Portal.Forms.TimeZoneOptions.ForSelect(Model.Form.TimeZoneId)">
+                <option value="">Select a time zone…</option>
+            </select>
             <span asp-validation-for="Form.TimeZoneId"></span>
-            <div class="hint">IANA id — used to interpret business hours.</div>
+            <div class="hint">Used to interpret business hours and display local times.</div>
         </div>
 
         <div class="field">

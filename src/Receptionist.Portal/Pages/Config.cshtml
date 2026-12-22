@@ -61,7 +61,7 @@
             </div>
             <div class="field">
                 <label asp-for="Form.TimeZoneId">Time zone</label>
-                <input asp-for="Form.TimeZoneId" />
+                <select asp-for="Form.TimeZoneId" asp-items="Receptionist.Portal.Forms.TimeZoneOptions.ForSelect(Model.Form.TimeZoneId)"></select>
                 <span asp-validation-for="Form.TimeZoneId"></span>
             </div>
             <div class="field wide">

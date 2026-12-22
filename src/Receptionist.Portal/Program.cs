@@ -81,19 +81,31 @@ builder.Services.AddSingleton<ITenantConfigStore>(_ => new SqlTenantConfigStore(
 builder.Services.AddSingleton<IResumeStorage>(_ => new LocalResumeStorage());
 builder.Services.AddSingleton<OAuthStateStore>();
 
-var keyRing = new DirectoryInfo(ReceptionistPaths.DataProtectionKeyDir);
-var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
-builder.Services.AddSingleton<ICalendarTokenStore>(_ => new SqlCalendarTokenStore(dbOptions, protector));
+builder.Services.AddDataProtection()
+    .SetApplicationName("Receptionist")              // MUST equal the voice host's → same key scope
+    .PersistKeysToDbContext<BookingDbContext>();
+
+builder.Services.AddSingleton<ICalendarTokenStore>(sp =>
+{
+    var protector = sp.GetRequiredService<IDataProtectionProvider>()
+        .CreateProtector("Receptionist.CalendarTokens");
+    return new SqlCalendarTokenStore(dbOptions, protector);
+});
 
 var app = builder.Build();
 
 // Ensure Identity + Domain schemas exist in dev and seed roles / optional initial admin
 if (app.Environment.IsDevelopment())
 {
+    // Dev convenience: the Portal also migrates the domain schema locally.
     await using var db = new BookingDbContext(dbOptions);
     await db.Database.MigrateAsync();
+}
 
-    using var scope = app.Services.CreateScope();
+// Identity tables are created idempotently in ALL environments (no-op once they exist). The domain
+// schema is owned by the voice host's migration / the deploy-time `dotnet ef database update`.
+using (var scope = app.Services.CreateScope())
+{
     var idDb = scope.ServiceProvider.GetRequiredService<PortalIdentityDbContext>();
     await PortalIdentityDbInitializer.EnsureSchemaAsync(idDb);
 }
