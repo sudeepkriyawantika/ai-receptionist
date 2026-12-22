@@ -17,7 +17,10 @@ using System.Globalization;
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Configuration ────────────────────────────────────────────────────────────
-IConfiguration configuration = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
+// builder.Configuration already layers appsettings -> environment variables -> user-secrets (Dev only).
+// Azure App Service "application settings" arrive as environment variables, so this is what lets prod
+// find its secrets. AddUserSecrets alone read a dev-only file that is never published.
+IConfiguration configuration = builder.Configuration;
 AzureOpenAiOptions cfg = configuration.GetSection("AzureOpenAI").Get<AzureOpenAiOptions>()
     ?? throw new InvalidOperationException("Missing AzureOpenAI configuration in user secrets.");
 
@@ -27,6 +30,17 @@ TwilioOptions twilioCfg = configuration.GetSection("Twilio").Get<TwilioOptions>(
 var appInsightConnString = configuration["ApplicationInsights:ConnectionString"]
     ?? throw new InvalidOperationException("Missing ApplicationInsights:ConnectionString in user secrets.");
 builder.Services.AddApplicationInsightsTelemetry(o => o.ConnectionString = appInsightConnString);
+
+// Shared, persisted Data Protection key ring (same DB + same app name as the Portal) so the voice
+// host can DECRYPT the calendar OAuth tokens the Portal encrypted. A per-App-Service local key
+// folder would be unique → every calendar would silently fall back to Fake.
+builder.Services.AddDbContext<BookingDbContext>(o =>
+    o.UseSqlServer(ReceptionistDatabase.GetConnectionString(configuration),
+        sql => sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("Receptionist")              // MUST equal the Portal's → same key scope
+    .PersistKeysToDbContext<BookingDbContext>();
 
 var app = builder.Build();
 app.UseWebSockets();
@@ -61,8 +75,8 @@ var embeddingCache = new SqlEmbeddingCache(dbOptions);
 var callLogStore = new SqlCallLogStore(dbOptions);
 
 // ── Per-tenant calendar token store (SAME key-ring + SAME purpose string as onboarding) ──
-var keyRing = new DirectoryInfo(ReceptionistPaths.DataProtectionKeyDir);
-var protector = DataProtectionProvider.Create(keyRing).CreateProtector("Receptionist.CalendarTokens");
+var protector = app.Services.GetRequiredService<IDataProtectionProvider>()
+    .CreateProtector("Receptionist.CalendarTokens");
 var tokenStore = new SqlCalendarTokenStore(dbOptions, protector);
 var graphCfg = configuration.GetSection("Graph");
 
