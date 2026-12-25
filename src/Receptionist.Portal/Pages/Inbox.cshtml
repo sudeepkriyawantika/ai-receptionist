@@ -34,6 +34,9 @@
     <a class="pill @(Model.ActiveTab == "referrals" ? "active" : "")" href="/portal/@tid/inbox?tab=referrals">Referrals (@Model.Referrals.Count)</a>
     <a class="pill @(Model.ActiveTab == "messages" ? "active" : "")" href="/portal/@tid/inbox?tab=messages">Messages &amp; Issues</a>
     <a class="pill @(Model.ActiveTab == "applicants" ? "active" : "")" href="/portal/@tid/inbox?tab=applicants">Job Applicants (@Model.Applications.Count)</a>
+    <a class="pill @(Model.ActiveTab == "callouts" ? "active" : "")" href="/portal/@tid/inbox?tab=callouts">Call-Outs (@Model.Callouts.Count)</a>
+    <a class="pill @(Model.ActiveTab == "inquiries" ? "active" : "")" href="/portal/@tid/inbox?tab=inquiries">Client Inquiries (@Model.ClientInquiries.Count)</a>
+    <a class="pill @(Model.ActiveTab == "complaints" ? "active" : "")" href="/portal/@tid/inbox?tab=complaints">Complaints (@Model.Complaints.Count)</a>
 </div>
 
 @if (Model.ActiveTab is "urgent" or "messages")
@@ -91,6 +94,149 @@
         }
     </div>
 }
+else if (Model.ActiveTab == "callouts")
+{
+    <div class="card">
+        <h2>Caregiver call-outs &amp; absences</h2>
+        @if (!Model.Callouts.Any())
+        {
+            <div class="empty">No caregiver call-outs logged.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Caregiver</th><th>Patient &amp; Shift</th><th>Reason</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Callouts)
+                    {
+                        <tr class="@(c.Status == "Open" ? "urgent-row" : "")">
+                            <td class="mono">@c.ReferenceId<br /><span style="font-size:.78rem;">@c.NotifiedUtc.ToString("yyyy-MM-dd HH:mm")</span></td>
+                            <td>
+                                <strong>@c.CaregiverName</strong><br />
+                                <a class="mono" href="tel:@c.CaregiverPhone">@c.CaregiverPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(c.CaregiverId)) { <div style="font-size:.78rem; color:var(--muted);">ID: @c.CaregiverId</div> }
+                            </td>
+                            <td><strong>@c.PatientAssignment</strong><br /><span style="font-size:.82rem; color:var(--muted);">@c.ShiftDate</span></td>
+                            <td>@c.Reason</td>
+                            <td style="min-width:200px;">
+                                <form method="post" asp-page-handler="UpdateCallout" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@c.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "Open", "Covered", "Closed" })
+                                        {
+                                            <option value="@s" selected="@(c.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@c.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "inquiries")
+{
+    <div class="card">
+        <h2>Direct new client inquiries</h2>
+        @if (!Model.ClientInquiries.Any())
+        {
+            <div class="empty">No client inquiries yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Prospective Client</th><th>Care Needs</th><th>Payment / Schedule</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var i in Model.ClientInquiries)
+                    {
+                        <tr>
+                            <td class="mono">@i.ReferenceId<br /><span style="font-size:.78rem;">@i.CreatedUtc.ToString("yyyy-MM-dd")</span></td>
+                            <td>
+                                <strong>@i.ClientName</strong><br />
+                                <a class="mono" href="tel:@i.ContactPhone">@i.ContactPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(i.ContactEmail)) { <br /><a href="mailto:@i.ContactEmail">@i.ContactEmail</a> }
+                                <div style="font-size:.82rem; color:var(--muted);">@i.ServiceLocation</div>
+                            </td>
+                            <td>@i.CareRequirements</td>
+                            <td>@(i.PaymentOrInsurance ?? "—")<br /><span style="font-size:.82rem; color:var(--muted);">@(i.PreferredSchedule ?? "—")</span></td>
+                            <td style="min-width:200px;">
+                                <form method="post" asp-page-handler="UpdateInquiry" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@i.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "New", "AssessmentBooked", "Converted", "Declined" })
+                                        {
+                                            <option value="@s" selected="@(i.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@i.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "complaints")
+{
+    <div class="card">
+        <h2>Complaints &amp; grievances</h2>
+        @if (!Model.Complaints.Any())
+        {
+            <div class="empty">No complaints logged.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref / Severity</th><th>Caller</th><th>Category &amp; Description</th><th>Department &amp; Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var cp in Model.Complaints)
+                    {
+                        <tr class="@(cp.Severity == "High" && cp.Status != "Resolved" ? "urgent-row" : "")">
+                            <td>
+                                <div class="mono">@cp.ReferenceId</div>
+                                <span class="badge @(cp.Severity == "High" ? "badge-abandoned" : "badge-handled")">@cp.Severity</span>
+                            </td>
+                            <td><strong>@cp.CallerName</strong><br /><a class="mono" href="tel:@cp.CallerPhone">@cp.CallerPhone</a></td>
+                            <td><div style="font-size:.82rem; color:var(--muted);">@cp.Category · @cp.CreatedUtc.ToString("yyyy-MM-dd")</div>@cp.Description</td>
+                            <td style="min-width:220px;">
+                                <form method="post" asp-page-handler="UpdateComplaint" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@cp.ReferenceId" />
+                                    <select name="assignedDepartment">
+                                        @foreach (var d in new[] { "Intake", "Scheduling", "HR", "Billing", "Clinical", "Management" })
+                                        {
+                                            <option value="@d" selected="@(cp.AssignedDepartment == d)">@d</option>
+                                        }
+                                    </select>
+                                    <select name="status">
+                                        @foreach (var s in new[] { "Open", "Investigating", "Resolved" })
+                                        {
+                                            <option value="@s" selected="@(cp.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="resolutionNotes" value="@cp.ResolutionNotes" placeholder="Resolution notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
 else if (Model.ActiveTab == "referrals")
 {
     <div class="card">
@@ -122,7 +268,16 @@ else if (Model.ActiveTab == "referrals")
                                 <span class="mono" style="font-size:.82rem;">ID: @r.PatientId</span><br />
                                 <span style="font-size:.82rem; color:var(--muted);">@r.PatientCity</span>
                             </td>
-                            <td>@r.ProblemSummary</td>
+                            <td>
+                                @r.ProblemSummary
+                                @if (Model.ReferralScores.TryGetValue(r.ReferenceId, out var score))
+                                {
+                                    var scoreClass = score.Score >= 80 ? "badge-booked" : score.Score >= 50 ? "badge-messagetaken" : "badge-abandoned";
+                                    <div style="margin-top:.35rem;">
+                                        <span class="badge @scoreClass">Advisory: @score.Score/100 · @score.Recommendation</span>
+                                    </div>
+                                }
+                            </td>
                             <td style="min-width:210px;">
                                 <form method="post" asp-page-handler="UpdateReferral" style="display:flex; flex-direction:column; gap:.4rem;">
                                     <input type="hidden" name="referenceId" value="@r.ReferenceId" />
@@ -133,6 +288,149 @@ else if (Model.ActiveTab == "referrals")
                                         }
                                     </select>
                                     <input type="text" name="ownerNotes" value="@r.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "callouts")
+{
+    <div class="card">
+        <h2>Caregiver call-outs &amp; absences</h2>
+        @if (!Model.Callouts.Any())
+        {
+            <div class="empty">No caregiver call-outs logged.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Caregiver</th><th>Patient &amp; Shift</th><th>Reason</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Callouts)
+                    {
+                        <tr class="@(c.Status == "Open" ? "urgent-row" : "")">
+                            <td class="mono">@c.ReferenceId<br /><span style="font-size:.78rem;">@c.NotifiedUtc.ToString("yyyy-MM-dd HH:mm")</span></td>
+                            <td>
+                                <strong>@c.CaregiverName</strong><br />
+                                <a class="mono" href="tel:@c.CaregiverPhone">@c.CaregiverPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(c.CaregiverId)) { <div style="font-size:.78rem; color:var(--muted);">ID: @c.CaregiverId</div> }
+                            </td>
+                            <td><strong>@c.PatientAssignment</strong><br /><span style="font-size:.82rem; color:var(--muted);">@c.ShiftDate</span></td>
+                            <td>@c.Reason</td>
+                            <td style="min-width:200px;">
+                                <form method="post" asp-page-handler="UpdateCallout" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@c.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "Open", "Covered", "Closed" })
+                                        {
+                                            <option value="@s" selected="@(c.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@c.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "inquiries")
+{
+    <div class="card">
+        <h2>Direct new client inquiries</h2>
+        @if (!Model.ClientInquiries.Any())
+        {
+            <div class="empty">No client inquiries yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Prospective Client</th><th>Care Needs</th><th>Payment / Schedule</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var i in Model.ClientInquiries)
+                    {
+                        <tr>
+                            <td class="mono">@i.ReferenceId<br /><span style="font-size:.78rem;">@i.CreatedUtc.ToString("yyyy-MM-dd")</span></td>
+                            <td>
+                                <strong>@i.ClientName</strong><br />
+                                <a class="mono" href="tel:@i.ContactPhone">@i.ContactPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(i.ContactEmail)) { <br /><a href="mailto:@i.ContactEmail">@i.ContactEmail</a> }
+                                <div style="font-size:.82rem; color:var(--muted);">@i.ServiceLocation</div>
+                            </td>
+                            <td>@i.CareRequirements</td>
+                            <td>@(i.PaymentOrInsurance ?? "—")<br /><span style="font-size:.82rem; color:var(--muted);">@(i.PreferredSchedule ?? "—")</span></td>
+                            <td style="min-width:200px;">
+                                <form method="post" asp-page-handler="UpdateInquiry" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@i.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "New", "AssessmentBooked", "Converted", "Declined" })
+                                        {
+                                            <option value="@s" selected="@(i.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@i.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "complaints")
+{
+    <div class="card">
+        <h2>Complaints &amp; grievances</h2>
+        @if (!Model.Complaints.Any())
+        {
+            <div class="empty">No complaints logged.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref / Severity</th><th>Caller</th><th>Category &amp; Description</th><th>Department &amp; Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var cp in Model.Complaints)
+                    {
+                        <tr class="@(cp.Severity == "High" && cp.Status != "Resolved" ? "urgent-row" : "")">
+                            <td>
+                                <div class="mono">@cp.ReferenceId</div>
+                                <span class="badge @(cp.Severity == "High" ? "badge-abandoned" : "badge-handled")">@cp.Severity</span>
+                            </td>
+                            <td><strong>@cp.CallerName</strong><br /><a class="mono" href="tel:@cp.CallerPhone">@cp.CallerPhone</a></td>
+                            <td><div style="font-size:.82rem; color:var(--muted);">@cp.Category · @cp.CreatedUtc.ToString("yyyy-MM-dd")</div>@cp.Description</td>
+                            <td style="min-width:220px;">
+                                <form method="post" asp-page-handler="UpdateComplaint" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@cp.ReferenceId" />
+                                    <select name="assignedDepartment">
+                                        @foreach (var d in new[] { "Intake", "Scheduling", "HR", "Billing", "Clinical", "Management" })
+                                        {
+                                            <option value="@d" selected="@(cp.AssignedDepartment == d)">@d</option>
+                                        }
+                                    </select>
+                                    <select name="status">
+                                        @foreach (var s in new[] { "Open", "Investigating", "Resolved" })
+                                        {
+                                            <option value="@s" selected="@(cp.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="resolutionNotes" value="@cp.ResolutionNotes" placeholder="Resolution notes..." />
                                     <button type="submit" class="btn-sm">Update</button>
                                 </form>
                             </td>
@@ -183,16 +481,18 @@ else if (Model.ActiveTab == "applicants")
                                 else if (a.ResumeLinkSentUtc.HasValue)
                                 {
                                     <span class="badge badge-transferred">Link sent</span>
-                                    <form method="post" asp-page-handler="RegenerateResumeLink" style="margin-top:.35rem;">
+                                    <form method="post" asp-page-handler="RegenerateResumeLink" style="margin-top:.35rem; display:flex; flex-direction:column; gap:.25rem;">
                                         <input type="hidden" name="referenceId" value="@a.ReferenceId" />
+                                        <input type="email" name="overrideEmail" value="@a.Email" placeholder="Email for link" style="font-size:.78rem; padding:.2rem .35rem;" />
                                         <button type="submit" class="btn-sm">New Link</button>
                                     </form>
                                 }
                                 else
                                 {
                                     <span class="badge badge-handled">Pending link</span>
-                                    <form method="post" asp-page-handler="RegenerateResumeLink" style="margin-top:.35rem;">
+                                    <form method="post" asp-page-handler="RegenerateResumeLink" style="margin-top:.35rem; display:flex; flex-direction:column; gap:.25rem;">
                                         <input type="hidden" name="referenceId" value="@a.ReferenceId" />
+                                        <input type="email" name="overrideEmail" value="@a.Email" placeholder="Email for link" style="font-size:.78rem; padding:.2rem .35rem;" />
                                         <button type="submit" class="btn-sm">New Link</button>
                                     </form>
                                 }
@@ -207,6 +507,149 @@ else if (Model.ActiveTab == "applicants")
                                         }
                                     </select>
                                     <input type="text" name="ownerNotes" value="@a.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "callouts")
+{
+    <div class="card">
+        <h2>Caregiver call-outs &amp; absences</h2>
+        @if (!Model.Callouts.Any())
+        {
+            <div class="empty">No caregiver call-outs logged.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Caregiver</th><th>Patient &amp; Shift</th><th>Reason</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Callouts)
+                    {
+                        <tr class="@(c.Status == "Open" ? "urgent-row" : "")">
+                            <td class="mono">@c.ReferenceId<br /><span style="font-size:.78rem;">@c.NotifiedUtc.ToString("yyyy-MM-dd HH:mm")</span></td>
+                            <td>
+                                <strong>@c.CaregiverName</strong><br />
+                                <a class="mono" href="tel:@c.CaregiverPhone">@c.CaregiverPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(c.CaregiverId)) { <div style="font-size:.78rem; color:var(--muted);">ID: @c.CaregiverId</div> }
+                            </td>
+                            <td><strong>@c.PatientAssignment</strong><br /><span style="font-size:.82rem; color:var(--muted);">@c.ShiftDate</span></td>
+                            <td>@c.Reason</td>
+                            <td style="min-width:200px;">
+                                <form method="post" asp-page-handler="UpdateCallout" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@c.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "Open", "Covered", "Closed" })
+                                        {
+                                            <option value="@s" selected="@(c.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@c.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "inquiries")
+{
+    <div class="card">
+        <h2>Direct new client inquiries</h2>
+        @if (!Model.ClientInquiries.Any())
+        {
+            <div class="empty">No client inquiries yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref</th><th>Prospective Client</th><th>Care Needs</th><th>Payment / Schedule</th><th>Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var i in Model.ClientInquiries)
+                    {
+                        <tr>
+                            <td class="mono">@i.ReferenceId<br /><span style="font-size:.78rem;">@i.CreatedUtc.ToString("yyyy-MM-dd")</span></td>
+                            <td>
+                                <strong>@i.ClientName</strong><br />
+                                <a class="mono" href="tel:@i.ContactPhone">@i.ContactPhone</a>
+                                @if (!string.IsNullOrWhiteSpace(i.ContactEmail)) { <br /><a href="mailto:@i.ContactEmail">@i.ContactEmail</a> }
+                                <div style="font-size:.82rem; color:var(--muted);">@i.ServiceLocation</div>
+                            </td>
+                            <td>@i.CareRequirements</td>
+                            <td>@(i.PaymentOrInsurance ?? "—")<br /><span style="font-size:.82rem; color:var(--muted);">@(i.PreferredSchedule ?? "—")</span></td>
+                            <td style="min-width:200px;">
+                                <form method="post" asp-page-handler="UpdateInquiry" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@i.ReferenceId" />
+                                    <select name="status">
+                                        @foreach (var s in new[] { "New", "AssessmentBooked", "Converted", "Declined" })
+                                        {
+                                            <option value="@s" selected="@(i.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="ownerNotes" value="@i.OwnerNotes" placeholder="Notes..." />
+                                    <button type="submit" class="btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (Model.ActiveTab == "complaints")
+{
+    <div class="card">
+        <h2>Complaints &amp; grievances</h2>
+        @if (!Model.Complaints.Any())
+        {
+            <div class="empty">No complaints logged.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Ref / Severity</th><th>Caller</th><th>Category &amp; Description</th><th>Department &amp; Triage</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var cp in Model.Complaints)
+                    {
+                        <tr class="@(cp.Severity == "High" && cp.Status != "Resolved" ? "urgent-row" : "")">
+                            <td>
+                                <div class="mono">@cp.ReferenceId</div>
+                                <span class="badge @(cp.Severity == "High" ? "badge-abandoned" : "badge-handled")">@cp.Severity</span>
+                            </td>
+                            <td><strong>@cp.CallerName</strong><br /><a class="mono" href="tel:@cp.CallerPhone">@cp.CallerPhone</a></td>
+                            <td><div style="font-size:.82rem; color:var(--muted);">@cp.Category · @cp.CreatedUtc.ToString("yyyy-MM-dd")</div>@cp.Description</td>
+                            <td style="min-width:220px;">
+                                <form method="post" asp-page-handler="UpdateComplaint" style="display:flex; flex-direction:column; gap:.4rem;">
+                                    <input type="hidden" name="referenceId" value="@cp.ReferenceId" />
+                                    <select name="assignedDepartment">
+                                        @foreach (var d in new[] { "Intake", "Scheduling", "HR", "Billing", "Clinical", "Management" })
+                                        {
+                                            <option value="@d" selected="@(cp.AssignedDepartment == d)">@d</option>
+                                        }
+                                    </select>
+                                    <select name="status">
+                                        @foreach (var s in new[] { "Open", "Investigating", "Resolved" })
+                                        {
+                                            <option value="@s" selected="@(cp.Status == s)">@s</option>
+                                        }
+                                    </select>
+                                    <input type="text" name="resolutionNotes" value="@cp.ResolutionNotes" placeholder="Resolution notes..." />
                                     <button type="submit" class="btn-sm">Update</button>
                                 </form>
                             </td>

@@ -42,7 +42,18 @@ public static class ConfigFormMapper
 
         DefaultMaxSeatsPerSession = e.Training?.DefaultMaxSeatsPerSession ?? 20,
         AllowWaitlist = e.Training?.AllowWaitlist ?? true,
-        AllowSelfReschedule = e.Training?.AllowSelfReschedule ?? true
+        AllowSelfReschedule = e.Training?.AllowSelfReschedule ?? true,
+
+        Jurisdiction = e.Jurisdiction ?? "US",
+        EmergencyNumber = string.IsNullOrWhiteSpace(e.EmergencyNumber) ? "911" : e.EmergencyNumber,
+        OnCallNurseNumber = e.OnCallNurseNumber,
+        AfterHoursEscalationNote = e.AfterHoursEscalationNote,
+        DeptIntake = e.DepartmentTransferNumbers?.Intake,
+        DeptScheduling = e.DepartmentTransferNumbers?.Scheduling,
+        DeptHr = e.DepartmentTransferNumbers?.Hr,
+        DeptBilling = e.DepartmentTransferNumbers?.Billing,
+        DeptClinical = e.DepartmentTransferNumbers?.Clinical,
+        DeptManagement = e.DepartmentTransferNumbers?.Management
     };
 
     public static void ApplyTo(ConfigForm form, TenantEntry e)
@@ -91,6 +102,19 @@ public static class ConfigFormMapper
             DefaultMaxSeatsPerSession = Math.Clamp(form.DefaultMaxSeatsPerSession, 1, 500),
             AllowWaitlist = form.AllowWaitlist,
             AllowSelfReschedule = form.AllowSelfReschedule
+        };
+        e.Jurisdiction = NullIfEmpty(form.Jurisdiction);
+        e.EmergencyNumber = string.IsNullOrWhiteSpace(form.EmergencyNumber) ? "911" : form.EmergencyNumber.Trim();
+        e.OnCallNurseNumber = NullIfEmpty(form.OnCallNurseNumber);
+        e.AfterHoursEscalationNote = NullIfEmpty(form.AfterHoursEscalationNote);
+        e.DepartmentTransferNumbers = new DepartmentTransferNumbersEntry
+        {
+            Intake = NullIfEmpty(form.DeptIntake),
+            Scheduling = NullIfEmpty(form.DeptScheduling),
+            Hr = NullIfEmpty(form.DeptHr),
+            Billing = NullIfEmpty(form.DeptBilling),
+            Clinical = NullIfEmpty(form.DeptClinical),
+            Management = NullIfEmpty(form.DeptManagement)
         };
 
         ApplyListsTo(form, e);

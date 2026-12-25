@@ -55,8 +55,12 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };   // gra
 var dbOptions = ReceptionistDatabase.BuildOptions(configuration);
 
 // ── Build one isolated agent per tenant, all through the one factory ──────────
-await using (var db = new BookingDbContext(dbOptions))
+// In production, schema migrations run during CI/CD (`dotnet ef database update`).
+if (app.Environment.IsDevelopment())
+{
+    await using var db = new BookingDbContext(dbOptions);
     await db.Database.MigrateAsync(cts.Token);
+}
 
 var store = new TenantStore(
     await new SqlTenantConfigStore(dbOptions).LoadAllAsync(cts.Token));
@@ -297,6 +301,61 @@ app.Map("/media", async (HttpContext context) =>
     }
 
     logger.LogInformation("call ended call={CallId}", media.CallSid);
+});
+
+app.MapPost("/internal/reload-tenants", async (HttpRequest request, CancellationToken ct) =>
+{
+    var expectedKey = configuration["Portal:ReloadApiKey"];
+    if (!string.IsNullOrWhiteSpace(expectedKey))
+    {
+        var provided = request.Headers["X-Reload-Key"].FirstOrDefault();
+        if (!string.Equals(provided, expectedKey, StringComparison.Ordinal))
+            return Results.Unauthorized();
+    }
+
+    var reloadedConfigs = await configStore.LoadAllAsync(ct);
+    var reloadedStore = new TenantStore(reloadedConfigs);
+    var reloadedEntries = new Dictionary<string, TenantEntry>(StringComparer.OrdinalIgnoreCase);
+    var reloadedProviders = new Dictionary<string, ICalendarProvider>(StringComparer.OrdinalIgnoreCase);
+    var reloadedEmails = new Dictionary<string, IEmailSender>(StringComparer.OrdinalIgnoreCase);
+    var reloadedAgents = new Dictionary<string, ReceptionistAgent>(StringComparer.OrdinalIgnoreCase);
+
+    foreach (var tc in reloadedStore.All)
+    {
+        var e = await configStore.GetEntryAsync(tc.Tenant.TenantId, ct);
+        if (e is not null) reloadedEntries[tc.Tenant.TenantId] = e;
+        reloadedProviders[tc.Tenant.TenantId] = await BuildProviderAsync(tc);
+        reloadedEmails[tc.Tenant.TenantId] = tc.Calendar.Provider == CalendarProviderKind.Graph &&
+            !string.IsNullOrWhiteSpace(graphCfg["ClientId"]) &&
+            !string.IsNullOrWhiteSpace(graphCfg["TenantId"]) &&
+            !string.IsNullOrWhiteSpace(graphCfg["ClientSecret"])
+            ? new GraphEmailSender(GraphCalendarAuth.CreateClientFromStore(
+                graphCfg["ClientId"]!, graphCfg["TenantId"]!, graphCfg["ClientSecret"]!, tokenStore, tc.Tenant.TenantId), Console.WriteLine)
+            : new NoOpEmailSender();
+    }
+
+    var reloadedFactory = new ReceptionistFactory(
+        promptBuilder, embeddingClient, embeddingCache, cfg,
+        tenant => new SqlBookingStore(dbOptions, tenant.TenantId),
+        tenant => reloadedProviders[tenant.TenantId],
+        transferFactory: _ => new AmbientCallTransfer(),
+        intakeStoreFactory: tenant => new SqlIntakeStore(dbOptions, tenant.TenantId),
+        trainingStoreFactory: tenant => new SqlTrainingStore(dbOptions, tenant.TenantId),
+        emailFactory: tenant => reloadedEmails.GetValueOrDefault(tenant.TenantId) ?? new NoOpEmailSender(),
+        smsFactory: _ => smsSender,
+        tenantEntryLookup: id => reloadedEntries.GetValueOrDefault(id));
+
+    foreach (var tc in reloadedStore.All)
+        reloadedAgents[tc.Tenant.TenantId] = await reloadedFactory.CreateAsync(tc.Tenant, tc.Faq, ct);
+
+    store = reloadedStore;
+    entriesByTenant = reloadedEntries;
+    providersByTenant = reloadedProviders;
+    emailSendersByTenant = reloadedEmails;
+    agents = reloadedAgents;
+
+    logger.LogInformation("Hot-reloaded {Count} tenant(s)", store.All.Count());
+    return Results.Ok(new { reloaded = store.All.Count() });
 });
 
 app.MapGet("/health", () => "ok");

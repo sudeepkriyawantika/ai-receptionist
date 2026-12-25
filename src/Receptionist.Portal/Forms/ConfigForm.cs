@@ -43,4 +43,18 @@ public sealed class ConfigForm
     public int DefaultMaxSeatsPerSession { get; set; } = 20;
     public bool AllowWaitlist { get; set; } = true;
     public bool AllowSelfReschedule { get; set; } = true;
+
+    // Jurisdiction, emergency & escalation settings
+    public string? Jurisdiction { get; set; } = "US";
+    public string EmergencyNumber { get; set; } = "911";
+    public string? OnCallNurseNumber { get; set; }
+    public string? AfterHoursEscalationNote { get; set; }
+
+    // Department transfer numbers
+    public string? DeptIntake { get; set; }
+    public string? DeptScheduling { get; set; }
+    public string? DeptHr { get; set; }
+    public string? DeptBilling { get; set; }
+    public string? DeptClinical { get; set; }
+    public string? DeptManagement { get; set; }
 }

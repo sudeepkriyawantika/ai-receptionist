@@ -12,57 +12,167 @@
 
 <div class="page-head">
     <h1>New tenant</h1>
-    <div class="sub">Create the tenant now; set hours, services, and calendar on the next screen.</div>
+    <div class="sub">Set up a new agency or business in 3 quick steps. You can fine-tune hours, flows, and calendar right after.</div>
 </div>
 
-<form method="post">
+<div class="wizard-steps" role="tablist" aria-label="Onboarding steps">
+    <div class="wiz-step active" data-step-indicator="1">
+        <span class="wiz-num">1</span>
+        <span>Identity</span>
+    </div>
+    <div class="wiz-line"></div>
+    <div class="wiz-step" data-step-indicator="2">
+        <span class="wiz-num">2</span>
+        <span>Template &amp; Phone</span>
+    </div>
+    <div class="wiz-line"></div>
+    <div class="wiz-step" data-step-indicator="3">
+        <span class="wiz-num">3</span>
+        <span>Review &amp; Create</span>
+    </div>
+</div>
+
+<form method="post" id="onboardWizard">
     <div asp-validation-summary="ModelOnly" class="errors"></div>
 
-    <div class="card">
-        <h2>Identity</h2>
+    <!-- Step 1: Identity -->
+    <div class="card wiz-panel active" data-step="1">
+        <h2>Step 1 · Identity</h2>
 
         <div class="field">
             <label asp-for="Form.BusinessName">Business name</label>
-            <input asp-for="Form.BusinessName" placeholder="Joe's Plumbing" />
+            <input asp-for="Form.BusinessName" id="bizName" placeholder="Victory Healthcare" />
             <span asp-validation-for="Form.BusinessName"></span>
-            <div class="hint">The tenant handle is generated from this — e.g. <span class="mono">joes-plumbing</span>.</div>
+            <div class="hint">Tenant handle preview: <span class="mono" id="slugPreview">your-business</span></div>
         </div>
 
         <div class="field">
             <label asp-for="Form.AgentName">Agent name</label>
-            <input asp-for="Form.AgentName" placeholder="Sarah" />
+            <input asp-for="Form.AgentName" id="agentName" placeholder="Sarah" />
             <span asp-validation-for="Form.AgentName"></span>
             <div class="hint">How the receptionist introduces itself on calls.</div>
         </div>
 
         <div class="field">
             <label asp-for="Form.TimeZoneId">Time zone</label>
-            <select asp-for="Form.TimeZoneId" asp-items="Receptionist.Portal.Forms.TimeZoneOptions.ForSelect(Model.Form.TimeZoneId)">
+            <select asp-for="Form.TimeZoneId" id="tzSelect" asp-items="Receptionist.Portal.Forms.TimeZoneOptions.ForSelect(Model.Form.TimeZoneId)">
                 <option value="">Select a time zone…</option>
             </select>
             <span asp-validation-for="Form.TimeZoneId"></span>
             <div class="hint">Used to interpret business hours and display local times.</div>
         </div>
 
+        <div class="page-actions wiz-actions">
+            <a class="btn-quiet" asp-page="Index">Cancel</a>
+            <button type="button" class="btn" data-next="2">Next: Template &amp; Phone →</button>
+        </div>
+    </div>
+
+    <!-- Step 2: Template & Phone -->
+    <div class="card wiz-panel" data-step="2">
+        <h2>Step 2 · Template &amp; Phone</h2>
+
         <div class="field">
             <label asp-for="Form.Template">Industry template</label>
-            <select asp-for="Form.Template">
+            <select asp-for="Form.Template" id="tplSelect">
                 <option value="HealthAgency">Home Healthcare Agency (24/7 flows, referrals, messages, jobs, training)</option>
                 <option value="General">General Business (standard 1:1 bookings)</option>
             </select>
-            <div class="hint">Pre-fills recommended defaults; you can adjust everything on the next screen.</div>
+            <div class="hint">Pre-fills recommended defaults; you can adjust everything on the Configuration screen.</div>
         </div>
 
         <div class="field">
-            <label asp-for="Form.FirstPhoneNumber">Phone number</label>
-            <input asp-for="Form.FirstPhoneNumber" placeholder="+1 973 555 0100" />
+            <label asp-for="Form.FirstPhoneNumber">Inbound phone number</label>
+            <input asp-for="Form.FirstPhoneNumber" id="phoneInput" placeholder="+1 973 555 0100" />
             <span asp-validation-for="Form.FirstPhoneNumber"></span>
-            <div class="hint">The number callers dial to reach this tenant.</div>
+            <div class="hint">Include country code (e.g. <span class="mono">+19735550100</span>). Callers dial this number to reach your AI receptionist.</div>
+        </div>
+
+        <div class="page-actions wiz-actions">
+            <button type="button" class="btn-quiet" data-prev="1">← Back</button>
+            <button type="button" class="btn" data-next="3">Next: Review →</button>
         </div>
     </div>
 
-    <div class="page-actions">
-        <button type="submit" class="btn">Create tenant</button>
-        <a class="btn-quiet" asp-page="Index">Cancel</a>
+    <!-- Step 3: Review & Create -->
+    <div class="card wiz-panel" data-step="3">
+        <h2>Step 3 · Review &amp; Create</h2>
+        <dl class="kv">
+            <dt>Business</dt>
+            <dd id="revBiz">—</dd>
+            <dt>Tenant handle</dt>
+            <dd class="mono" id="revSlug">—</dd>
+            <dt>Agent name</dt>
+            <dd id="revAgent">—</dd>
+            <dt>Time zone</dt>
+            <dd class="mono" id="revTz">—</dd>
+            <dt>Template</dt>
+            <dd id="revTpl">—</dd>
+            <dt>Phone number</dt>
+            <dd class="mono" id="revPhone">—</dd>
+        </dl>
+        <div class="hint" style="margin-top:.75rem;">After creation, you'll be taken straight to Configuration to set hours, alerts, services, and connect Google or Microsoft Calendar.</div>
+
+        <div class="page-actions wiz-actions" style="margin-top:1rem;">
+            <button type="button" class="btn-quiet" data-prev="2">← Back</button>
+            <button type="submit" class="btn">Create tenant</button>
+        </div>
     </div>
 </form>
+
+<script>
+    (function () {
+        var panels = document.querySelectorAll('.wiz-panel');
+        var indicators = document.querySelectorAll('[data-step-indicator]');
+        var biz = document.getElementById('bizName');
+        var agent = document.getElementById('agentName');
+        var tz = document.getElementById('tzSelect');
+        var tpl = document.getElementById('tplSelect');
+        var phone = document.getElementById('phoneInput');
+        var slugPreview = document.getElementById('slugPreview');
+
+        function toSlug(v) {
+            var s = (v || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            return s || 'your-business';
+        }
+
+        function updateReview() {
+            var slug = toSlug(biz.value);
+            slugPreview.textContent = slug;
+            document.getElementById('revBiz').textContent = biz.value.trim() || '—';
+            document.getElementById('revSlug').textContent = slug;
+            document.getElementById('revAgent').textContent = agent.value.trim() || '—';
+            document.getElementById('revTz').textContent = tz.value || '—';
+            document.getElementById('revTpl').textContent = tpl.options[tpl.selectedIndex].text;
+            document.getElementById('revPhone').textContent = phone.value.trim() || '—';
+        }
+
+        function showStep(step) {
+            panels.forEach(function (p) {
+                p.classList.toggle('active', p.getAttribute('data-step') === String(step));
+            });
+            indicators.forEach(function (i) {
+                var n = Number(i.getAttribute('data-step-indicator'));
+                i.classList.toggle('active', n === step);
+                i.classList.toggle('done', n < step);
+            });
+            updateReview();
+        }
+
+        biz.addEventListener('input', updateReview);
+        document.querySelectorAll('[data-next]').forEach(function (b) {
+            b.addEventListener('click', function () { showStep(Number(b.getAttribute('data-next'))); });
+        });
+        document.querySelectorAll('[data-prev]').forEach(function (b) {
+            b.addEventListener('click', function () { showStep(Number(b.getAttribute('data-prev'))); });
+        });
+
+        // If server validation returned errors, reveal the first step containing an error
+        var err = document.querySelector('.field-validation-error');
+        if (err) {
+            var panel = err.closest('.wiz-panel');
+            if (panel) showStep(Number(panel.getAttribute('data-step')));
+        }
+        updateReview();
+    })();
+</script>

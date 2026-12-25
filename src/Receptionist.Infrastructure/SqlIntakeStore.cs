@@ -198,7 +198,157 @@ public sealed class SqlIntakeStore : IIntakeStore
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task<string> AddCaregiverCalloutAsync(CaregiverCallout c, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var row = new CaregiverCalloutRow
+        {
+            ReferenceId = c.ReferenceId,
+            TenantId = _tenantId,
+            CallId = c.CallId,
+            CaregiverId = c.CaregiverId,
+            CaregiverName = c.CaregiverName,
+            CaregiverPhone = c.CaregiverPhone,
+            PatientAssignment = c.PatientAssignment,
+            ShiftDate = c.ShiftDate,
+            Reason = c.Reason,
+            NotifiedUtc = DateTime.UtcNow,
+            Status = string.IsNullOrWhiteSpace(c.Status) ? IntakeStatuses.Open : c.Status,
+            OwnerNotes = c.OwnerNotes
+        };
+        db.CaregiverCallouts.Add(row);
+        await db.SaveChangesAsync(ct);
+        return row.ReferenceId;
+    }
+
+    public async Task<IReadOnlyList<CaregiverCallout>> ListCaregiverCalloutsAsync(string? status, int limit, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var q = db.CaregiverCallouts.Where(x => x.TenantId == _tenantId);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status);
+        var rows = await q.OrderByDescending(x => x.NotifiedUtc).Take(limit).ToListAsync(ct);
+        return rows.Select(MapCallout).ToList();
+    }
+
+    public async Task<bool> UpdateCaregiverCalloutStatusAsync(string referenceId, string status, string? ownerNotes, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var row = await db.CaregiverCallouts.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.ReferenceId == referenceId, ct);
+        if (row is null) return false;
+        row.Status = status;
+        row.OwnerNotes = ownerNotes;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<string> AddClientInquiryAsync(ClientInquiry i, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var row = new ClientInquiryRow
+        {
+            ReferenceId = i.ReferenceId,
+            TenantId = _tenantId,
+            CallId = i.CallId,
+            ClientName = i.ClientName,
+            ContactPhone = i.ContactPhone,
+            ContactEmail = i.ContactEmail,
+            ServiceLocation = i.ServiceLocation,
+            CareRequirements = i.CareRequirements,
+            PreferredSchedule = i.PreferredSchedule,
+            PaymentOrInsurance = i.PaymentOrInsurance,
+            Status = string.IsNullOrWhiteSpace(i.Status) ? IntakeStatuses.New : i.Status,
+            OwnerNotes = i.OwnerNotes,
+            CreatedUtc = DateTime.UtcNow
+        };
+        db.ClientInquiries.Add(row);
+        await db.SaveChangesAsync(ct);
+        return row.ReferenceId;
+    }
+
+    public async Task<IReadOnlyList<ClientInquiry>> ListClientInquiriesAsync(string? status, int limit, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var q = db.ClientInquiries.Where(x => x.TenantId == _tenantId);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status);
+        var rows = await q.OrderByDescending(x => x.CreatedUtc).Take(limit).ToListAsync(ct);
+        return rows.Select(MapInquiry).ToList();
+    }
+
+    public async Task<bool> UpdateClientInquiryStatusAsync(string referenceId, string status, string? ownerNotes, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var row = await db.ClientInquiries.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.ReferenceId == referenceId, ct);
+        if (row is null) return false;
+        row.Status = status;
+        row.OwnerNotes = ownerNotes;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<string> AddComplaintAsync(ComplaintRecord c, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var row = new ComplaintRow
+        {
+            ReferenceId = c.ReferenceId,
+            TenantId = _tenantId,
+            CallId = c.CallId,
+            CallerName = c.CallerName,
+            CallerPhone = c.CallerPhone,
+            Category = string.IsNullOrWhiteSpace(c.Category) ? "General" : c.Category,
+            Description = c.Description,
+            AssignedDepartment = string.IsNullOrWhiteSpace(c.AssignedDepartment) ? "Management" : c.AssignedDepartment,
+            Severity = string.IsNullOrWhiteSpace(c.Severity) ? "Standard" : c.Severity,
+            Status = string.IsNullOrWhiteSpace(c.Status) ? IntakeStatuses.Open : c.Status,
+            ResolutionNotes = c.ResolutionNotes,
+            CreatedUtc = DateTime.UtcNow,
+            ResolvedUtc = null
+        };
+        db.Complaints.Add(row);
+        await db.SaveChangesAsync(ct);
+        return row.ReferenceId;
+    }
+
+    public async Task<IReadOnlyList<ComplaintRecord>> ListComplaintsAsync(string? status, int limit, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var q = db.Complaints.Where(x => x.TenantId == _tenantId);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status);
+        var rows = await q.OrderByDescending(x => x.CreatedUtc).Take(limit).ToListAsync(ct);
+        return rows.Select(MapComplaint).ToList();
+    }
+
+    public async Task<bool> UpdateComplaintStatusAsync(
+        string referenceId, string status, string? assignedDepartment, string? resolutionNotes, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        var row = await db.Complaints.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.ReferenceId == referenceId, ct);
+        if (row is null) return false;
+        row.Status = status;
+        if (!string.IsNullOrWhiteSpace(assignedDepartment))
+            row.AssignedDepartment = assignedDepartment.Trim();
+        row.ResolutionNotes = resolutionNotes;
+        if (string.Equals(status, IntakeStatuses.Resolved, StringComparison.OrdinalIgnoreCase))
+            row.ResolvedUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private static DateTimeOffset AsUtc(DateTime dt) => new(DateTime.SpecifyKind(dt, DateTimeKind.Utc));
+
+    private static CaregiverCallout MapCallout(CaregiverCalloutRow r) => new(
+        r.ReferenceId, r.TenantId, r.CallId, r.CaregiverId, r.CaregiverName, r.CaregiverPhone,
+        r.PatientAssignment, r.ShiftDate, r.Reason, AsUtc(r.NotifiedUtc), r.Status, r.OwnerNotes);
+
+    private static ClientInquiry MapInquiry(ClientInquiryRow r) => new(
+        r.ReferenceId, r.TenantId, r.CallId, r.ClientName, r.ContactPhone, r.ContactEmail,
+        r.ServiceLocation, r.CareRequirements, r.PreferredSchedule, r.PaymentOrInsurance,
+        r.Status, r.OwnerNotes, AsUtc(r.CreatedUtc));
+
+    private static ComplaintRecord MapComplaint(ComplaintRow r) => new(
+        r.ReferenceId, r.TenantId, r.CallId, r.CallerName, r.CallerPhone,
+        r.Category, r.Description, r.AssignedDepartment, r.Severity, r.Status,
+        r.ResolutionNotes, AsUtc(r.CreatedUtc), r.ResolvedUtc.HasValue ? AsUtc(r.ResolvedUtc.Value) : null);
 
     private static ProviderReferral MapReferral(ProviderReferralRow r) => new(
         r.ReferenceId, r.TenantId, r.CallId,

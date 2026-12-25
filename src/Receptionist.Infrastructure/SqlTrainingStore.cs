@@ -333,6 +333,78 @@ public sealed class SqlTrainingStore : ITrainingStore
         return new TrainingBookingResult(true, null, row.ReferenceId, row.Status, row.WaitlistPosition, await GetAvailabilityInternalAsync(db, newSessionId, ct));
     }
 
+    public async Task<TrainingBookingResult> PromoteEnrollmentAsync(string referenceId, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+
+        var row = await db.TrainingEnrollments.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.ReferenceId == referenceId.Trim(), ct);
+        if (row is null || row.Status != EnrollmentStatus.Waitlisted)
+            return new TrainingBookingResult(false, "not_waitlisted", null, null, null, null);
+
+        var session = await db.TrainingSessions.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.SessionId == row.SessionId, ct);
+        if (session is null || session.IsCancelled)
+            return new TrainingBookingResult(false, "session_not_found", null, null, null, null);
+
+        var confirmed = await db.TrainingEnrollments.CountAsync(
+            x => x.TenantId == _tenantId && x.SessionId == row.SessionId && x.Status == EnrollmentStatus.Confirmed, ct);
+        if (confirmed >= session.MaxCapacity)
+            return new TrainingBookingResult(false, "session_full", null, null, null, await GetAvailabilityInternalAsync(db, row.SessionId, ct));
+
+        row.Status = EnrollmentStatus.Confirmed;
+        row.WaitlistPosition = null;
+        row.UpdatedUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        await ReindexWaitlistAsync(db, row.SessionId, ct);
+        await tx.CommitAsync(ct);
+        return new TrainingBookingResult(true, null, row.ReferenceId, EnrollmentStatus.Confirmed, null, await GetAvailabilityInternalAsync(db, row.SessionId, ct));
+    }
+
+    public async Task<TrainingEnrollment?> PromoteNextFromWaitlistAsync(string sessionId, CancellationToken ct)
+    {
+        await using var db = new BookingDbContext(_options);
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+
+        var session = await db.TrainingSessions.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.SessionId == sessionId, ct);
+        if (session is null || session.IsCancelled)
+            return null;
+
+        var confirmed = await db.TrainingEnrollments.CountAsync(
+            x => x.TenantId == _tenantId && x.SessionId == sessionId && x.Status == EnrollmentStatus.Confirmed, ct);
+        if (confirmed >= session.MaxCapacity)
+            return null;
+
+        var next = await db.TrainingEnrollments
+            .Where(x => x.TenantId == _tenantId && x.SessionId == sessionId && x.Status == EnrollmentStatus.Waitlisted)
+            .OrderBy(x => x.WaitlistPosition ?? int.MaxValue)
+            .ThenBy(x => x.CreatedUtc)
+            .FirstOrDefaultAsync(ct);
+        if (next is null)
+            return null;
+
+        next.Status = EnrollmentStatus.Confirmed;
+        next.WaitlistPosition = null;
+        next.UpdatedUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        await ReindexWaitlistAsync(db, sessionId, ct);
+        await tx.CommitAsync(ct);
+        return MapEnrollment(next);
+    }
+
+    private async Task ReindexWaitlistAsync(BookingDbContext db, string sessionId, CancellationToken ct)
+    {
+        var waitlisted = await db.TrainingEnrollments
+            .Where(x => x.TenantId == _tenantId && x.SessionId == sessionId && x.Status == EnrollmentStatus.Waitlisted)
+            .OrderBy(x => x.WaitlistPosition ?? int.MaxValue)
+            .ThenBy(x => x.CreatedUtc)
+            .ToListAsync(ct);
+        for (var i = 0; i < waitlisted.Count; i++)
+            waitlisted[i].WaitlistPosition = i + 1;
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task<TrainingSessionAvailability?> GetAvailabilityInternalAsync(BookingDbContext db, string sessionId, CancellationToken ct)
     {
         var s = await db.TrainingSessions.FirstOrDefaultAsync(x => x.TenantId == _tenantId && x.SessionId == sessionId, ct);

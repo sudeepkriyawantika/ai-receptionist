@@ -78,7 +78,16 @@ builder.Services.AddRazorPages(options =>
 // ── Domain stores ──
 builder.Services.AddSingleton<ICallLogStore>(_ => new SqlCallLogStore(dbOptions));
 builder.Services.AddSingleton<ITenantConfigStore>(_ => new SqlTenantConfigStore(dbOptions));
-builder.Services.AddSingleton<IResumeStorage>(_ => new LocalResumeStorage());
+builder.Services.AddSingleton<IResumeStorage>(sp =>
+{
+    var storage = sp.GetRequiredService<IConfiguration>().GetSection("AzureStorage");
+    var blobConn = storage["ConnectionString"];
+    var blobUri = storage["BlobServiceUri"];
+    var container = storage["ResumesContainer"];
+    if (!string.IsNullOrWhiteSpace(blobConn) || !string.IsNullOrWhiteSpace(blobUri))
+        return new AzureBlobResumeStorage(blobConn, blobUri, container);
+    return new LocalResumeStorage();
+});
 builder.Services.AddSingleton<OAuthStateStore>();
 
 builder.Services.AddDataProtection()

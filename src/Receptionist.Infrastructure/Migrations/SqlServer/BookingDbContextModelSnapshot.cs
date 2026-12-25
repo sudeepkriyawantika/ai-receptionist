@@ -16,7 +16,7 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222190415_AddDataProtectionKeys";
+    public override string LastMigrationId => "20261225122846_AddPhase6Tables";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -177,6 +177,196 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "StartedUtc");
 
                 b.ToTable("CallLogs");
+            });
+
+        modelBuilder.Entity("Receptionist.Infrastructure.CaregiverCalloutRow", b =>
+            {
+                b.Property<string>("ReferenceId")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("CallId")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<string>("CaregiverId")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("CaregiverName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("CaregiverPhone")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<DateTime>("NotifiedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("OwnerNotes")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("PatientAssignment")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("ShiftDate")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("TenantId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.HasKey("ReferenceId");
+
+                b.HasIndex("TenantId", "Status", "NotifiedUtc");
+
+                b.ToTable("CaregiverCallouts");
+            });
+
+        modelBuilder.Entity("Receptionist.Infrastructure.ClientInquiryRow", b =>
+            {
+                b.Property<string>("ReferenceId")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("CallId")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<string>("CareRequirements")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("ClientName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("ContactEmail")
+                    .HasMaxLength(256)
+                    .HasColumnType("nvarchar(256)");
+
+                b.Property<string>("ContactPhone")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<DateTime>("CreatedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("OwnerNotes")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("PaymentOrInsurance")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("PreferredSchedule")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("ServiceLocation")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("TenantId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.HasKey("ReferenceId");
+
+                b.HasIndex("TenantId", "Status", "CreatedUtc");
+
+                b.ToTable("ClientInquiries");
+            });
+
+        modelBuilder.Entity("Receptionist.Infrastructure.ComplaintRow", b =>
+            {
+                b.Property<string>("ReferenceId")
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("AssignedDepartment")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("CallId")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<string>("CallerName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("CallerPhone")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTime>("CreatedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("ResolutionNotes")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime?>("ResolvedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("nvarchar(32)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<string>("TenantId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.HasKey("ReferenceId");
+
+                b.HasIndex("TenantId", "Status", "CreatedUtc");
+
+                b.ToTable("Complaints");
             });
 
         modelBuilder.Entity("Receptionist.Infrastructure.JobApplicationRow", b =>

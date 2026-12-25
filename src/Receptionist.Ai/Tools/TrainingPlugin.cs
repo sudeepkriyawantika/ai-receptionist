@@ -153,7 +153,26 @@ public sealed class TrainingPlugin
         if (!result.Success)
             return JsonSerializer.Serialize(new { success = false, error = result.Error });
 
-        return JsonSerializer.Serialize(new { success = true, referenceId = result.ReferenceId, status = result.Status });
+        string? promotedRef = null;
+        if (_allowWaitlist && result.Session is not null && !result.Session.IsFull)
+        {
+            var promoted = await _store.PromoteNextFromWaitlistAsync(result.Session.SessionId, CancellationToken.None);
+            if (promoted is not null)
+            {
+                promotedRef = promoted.ReferenceId;
+                var local = TimeZoneInfo.ConvertTime(result.Session.StartUtc, _tz);
+                await TrySmsAsync(promoted.CallerPhone,
+                    $"{_businessName}: Good news! A seat opened up for {result.Session.CourseName} on {local:MMM d, yyyy h:mm tt}. You are now CONFIRMED. Ref #: {promoted.ReferenceId}");
+            }
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            referenceId = result.ReferenceId,
+            status = result.Status,
+            waitlistPromotedReferenceId = promotedRef
+        });
     }
 
     [KernelFunction("reschedule_training_booking")]

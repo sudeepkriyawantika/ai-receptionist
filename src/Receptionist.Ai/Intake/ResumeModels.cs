@@ -25,4 +25,11 @@ public interface IResumeStorage
         CancellationToken ct);
 
     Task<Stream?> OpenReadAsync(string blobPath, CancellationToken ct);
+
+    /// <summary>
+    /// Optional short-lived read-only download URL (e.g., Azure Blob SAS).
+    /// Returns null when the storage provider streams files directly through the host.
+    /// </summary>
+    Task<string?> GetDownloadUrlAsync(string blobPath, TimeSpan lifetime, CancellationToken ct) =>
+        Task.FromResult<string?>(null);
 }

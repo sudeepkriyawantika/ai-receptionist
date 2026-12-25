@@ -33,6 +33,29 @@
 }
 
 <div class="card">
+    <h2>Training catalog (@Model.Courses.Count course@(Model.Courses.Count == 1 ? "" : "s"))</h2>
+    <form method="post" asp-page-handler="AddCourse">
+        <div class="field-grid">
+            <div class="field">
+                <label asp-for="CourseName">Course name</label>
+                <input asp-for="CourseName" placeholder="e.g., CPR &amp; First Aid Renewal" required />
+            </div>
+            <div class="field">
+                <label asp-for="CourseDurationMinutes">Default duration (min)</label>
+                <input asp-for="CourseDurationMinutes" type="number" min="15" max="600" />
+            </div>
+            <div class="field wide">
+                <label asp-for="CourseDescription">Description</label>
+                <input asp-for="CourseDescription" placeholder="Short summary of the course" />
+            </div>
+        </div>
+        <div class="page-actions">
+            <button type="submit" class="btn-sm">+ Add / update course</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
     <h2>Schedule a training session</h2>
     <form method="post" asp-page-handler="AddSession">
         <div class="field-grid">
@@ -164,9 +187,32 @@
                                     @e.Status@(e.WaitlistPosition.HasValue ? $" #{e.WaitlistPosition}" : "")
                                 </span>
                             </td>
-                            <td style="text-align:right;">
+                            <td style="text-align:right; white-space:nowrap;">
+                                @if (e.Status == "Waitlisted")
+                                {
+                                    <form method="post" asp-page-handler="PromoteEnrollment" style="display:inline; margin-right:.35rem;">
+                                        <input type="hidden" name="sessionId" value="@Model.SelectedSessionId" />
+                                        <input type="hidden" name="referenceId" value="@e.ReferenceId" />
+                                        <button type="submit" class="btn-sm">Promote</button>
+                                    </form>
+                                }
                                 @if (e.Status != "Cancelled")
                                 {
+                                    var otherSessions = Model.Sessions.Where(s => !s.IsCancelled && s.SessionId != Model.SelectedSessionId).ToList();
+                                    @if (otherSessions.Any())
+                                    {
+                                        <form method="post" asp-page-handler="MoveEnrollment" style="display:inline-flex; gap:.25rem; align-items:center; margin-right:.35rem;">
+                                            <input type="hidden" name="sessionId" value="@Model.SelectedSessionId" />
+                                            <input type="hidden" name="referenceId" value="@e.ReferenceId" />
+                                            <select name="newSessionId" style="font-size:.78rem; padding:.2rem .3rem;">
+                                                @foreach (var os in otherSessions)
+                                                {
+                                                    <option value="@os.SessionId">@TimeZoneInfo.ConvertTime(os.StartUtc, tz).ToString("MM-dd HH:mm") (@os.SeatsRemaining left)</option>
+                                                }
+                                            </select>
+                                            <button type="submit" class="btn-sm">Move</button>
+                                        </form>
+                                    }
                                     <form method="post" asp-page-handler="CancelEnrollment" style="display:inline;">
                                         <input type="hidden" name="sessionId" value="@Model.SelectedSessionId" />
                                         <input type="hidden" name="referenceId" value="@e.ReferenceId" />

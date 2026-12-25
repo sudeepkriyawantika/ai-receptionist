@@ -30,6 +30,11 @@ public sealed class BookingDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<TenantUserMembershipRow> TenantUserMemberships => Set<TenantUserMembershipRow>();
     public DbSet<PortalAuditLogRow> PortalAuditLogs => Set<PortalAuditLogRow>();
 
+    // Phase 6 Priority 1 & 2 operational tables
+    public DbSet<CaregiverCalloutRow> CaregiverCallouts => Set<CaregiverCalloutRow>();
+    public DbSet<ClientInquiryRow> ClientInquiries => Set<ClientInquiryRow>();
+    public DbSet<ComplaintRow> Complaints => Set<ComplaintRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var b = modelBuilder.Entity<BookingRow>();
@@ -170,5 +175,45 @@ public sealed class BookingDbContext : DbContext, IDataProtectionKeyContext
         aud.Property(x => x.TargetType).HasMaxLength(64);
         aud.Property(x => x.TargetId).HasMaxLength(128);
         aud.HasIndex(x => new { x.TenantId, x.TimestampUtc });
+
+        var co = modelBuilder.Entity<CaregiverCalloutRow>();
+        co.HasKey(x => x.ReferenceId);
+        co.Property(x => x.ReferenceId).HasMaxLength(64);
+        co.Property(x => x.TenantId).HasMaxLength(64);
+        co.Property(x => x.CallId).HasMaxLength(128);
+        co.Property(x => x.CaregiverId).HasMaxLength(64);
+        co.Property(x => x.CaregiverName).HasMaxLength(200);
+        co.Property(x => x.CaregiverPhone).HasMaxLength(40);
+        co.Property(x => x.PatientAssignment).HasMaxLength(200);
+        co.Property(x => x.ShiftDate).HasMaxLength(64);
+        co.Property(x => x.Status).HasMaxLength(40);
+        co.HasIndex(x => new { x.TenantId, x.Status, x.NotifiedUtc });
+
+        var ci = modelBuilder.Entity<ClientInquiryRow>();
+        ci.HasKey(x => x.ReferenceId);
+        ci.Property(x => x.ReferenceId).HasMaxLength(64);
+        ci.Property(x => x.TenantId).HasMaxLength(64);
+        ci.Property(x => x.CallId).HasMaxLength(128);
+        ci.Property(x => x.ClientName).HasMaxLength(200);
+        ci.Property(x => x.ContactPhone).HasMaxLength(40);
+        ci.Property(x => x.ContactEmail).HasMaxLength(256);
+        ci.Property(x => x.ServiceLocation).HasMaxLength(200);
+        ci.Property(x => x.PreferredSchedule).HasMaxLength(200);
+        ci.Property(x => x.PaymentOrInsurance).HasMaxLength(200);
+        ci.Property(x => x.Status).HasMaxLength(40);
+        ci.HasIndex(x => new { x.TenantId, x.Status, x.CreatedUtc });
+
+        var cp = modelBuilder.Entity<ComplaintRow>();
+        cp.HasKey(x => x.ReferenceId);
+        cp.Property(x => x.ReferenceId).HasMaxLength(64);
+        cp.Property(x => x.TenantId).HasMaxLength(64);
+        cp.Property(x => x.CallId).HasMaxLength(128);
+        cp.Property(x => x.CallerName).HasMaxLength(200);
+        cp.Property(x => x.CallerPhone).HasMaxLength(40);
+        cp.Property(x => x.Category).HasMaxLength(64);
+        cp.Property(x => x.AssignedDepartment).HasMaxLength(64);
+        cp.Property(x => x.Severity).HasMaxLength(32);
+        cp.Property(x => x.Status).HasMaxLength(40);
+        cp.HasIndex(x => new { x.TenantId, x.Status, x.CreatedUtc });
     }
 }

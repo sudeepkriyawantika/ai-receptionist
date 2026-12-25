@@ -10,6 +10,7 @@ public sealed class IntakePlugin
 {
     private readonly string _tenantId;
     private readonly string _businessName;
+    private readonly string? _serviceArea;
     private readonly string _referencePrefix;
     private readonly NotificationSettingsEntry? _notifications;
     private readonly IIntakeStore _store;
@@ -26,6 +27,7 @@ public sealed class IntakePlugin
     {
         _tenantId = tenant.TenantId;
         _businessName = tenant.BusinessName;
+        _serviceArea = tenant.ServiceArea;
         _notifications = tenant.Notifications;
         _referencePrefix = string.IsNullOrWhiteSpace(tenant.Notifications?.ReferencePrefix)
             ? "REF"
@@ -65,16 +67,25 @@ public sealed class IntakePlugin
 
         await _store.AddProviderReferralAsync(referral, CancellationToken.None);
 
+        var eligibility = ReferralEligibilityScorer.Evaluate(referral, _serviceArea);
+
         if (!string.IsNullOrWhiteSpace(_notifications?.OwnerEmail))
         {
             await TrySendAsync(() => _email.SendAsync(new EmailMessage(
                 _notifications.OwnerEmail!,
-                $"[{_businessName}] New Provider Referral ({refId})",
-                $"Ref: {refId}\nProvider: {providerName} ({companyName})\nContact: {providerPhone ?? "—"} / {providerEmail ?? "—"}\nPreferred Follow-Up: {followUp}\n\nPatient: {patientName}\nPatient ID: {patientId}\nCity: {patientCity}\nSummary: {problemSummary}\n\nStatus: Pending Owner Review"),
+                $"[{_businessName}] New Provider Referral ({refId}) — {eligibility.Recommendation}",
+                $"Ref: {refId}\nProvider: {providerName} ({companyName})\nContact: {providerPhone ?? "—"} / {providerEmail ?? "—"}\nPreferred Follow-Up: {followUp}\n\nPatient: {patientName}\nPatient ID: {patientId}\nCity: {patientCity}\nSummary: {problemSummary}\n\nAdvisory Eligibility: {eligibility.Score}/100 ({eligibility.Recommendation})\n- {string.Join("\n- ", eligibility.Reasons)}\n\nStatus: Pending Owner Review"),
                 CancellationToken.None));
         }
 
-        return JsonSerializer.Serialize(new { success = true, referenceId = refId, status = IntakeStatuses.PendingReview });
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            referenceId = refId,
+            status = IntakeStatuses.PendingReview,
+            advisoryScore = eligibility.Score,
+            advisoryRecommendation = eligibility.Recommendation
+        });
     }
 
     [KernelFunction("leave_patient_message")]
@@ -197,6 +208,122 @@ public sealed class IntakePlugin
             resumeInstructionsSent = sentToApplicant,
             resumeTarget
         });
+    }
+
+    [KernelFunction("log_caregiver_callout")]
+    [Description("Log a caregiver absence or shift call-out so scheduling can immediately cover the patient visit.")]
+    public async Task<string> LogCaregiverCallout(
+        [Description("Caregiver's full name.")] string caregiverName,
+        [Description("Caregiver's callback phone number.")] string caregiverPhone,
+        [Description("Assigned patient name or identifier.")] string patientAssignment,
+        [Description("Shift date/time they will miss (e.g., 2026-12-26 9am-1pm).")] string shiftDate,
+        [Description("Reason for call-out.")] string reason,
+        [Description("Optional caregiver employee ID.")] string? caregiverId = null)
+    {
+        var refId = GenerateRef("CO");
+        var callout = new CaregiverCallout(
+            refId, _tenantId, _callIdAccessor(),
+            caregiverId?.Trim(), caregiverName.Trim(), caregiverPhone.Trim(),
+            patientAssignment.Trim(), shiftDate.Trim(), reason.Trim(),
+            DateTimeOffset.UtcNow, IntakeStatuses.Open, null);
+
+        await _store.AddCaregiverCalloutAsync(callout, CancellationToken.None);
+
+        var alertEmail = !string.IsNullOrWhiteSpace(_notifications?.UrgentAlertEmail)
+            ? _notifications.UrgentAlertEmail
+            : _notifications?.OwnerEmail;
+        if (!string.IsNullOrWhiteSpace(alertEmail))
+        {
+            await TrySendAsync(() => _email.SendAsync(new EmailMessage(
+                alertEmail!,
+                $"[URGENT] [{_businessName}] Caregiver Call-Out ({refId})",
+                $"Ref: {refId}\nCaregiver: {caregiverName} (ID: {caregiverId ?? "—"})\nPhone: {caregiverPhone}\nPatient: {patientAssignment}\nShift: {shiftDate}\nReason: {reason}",
+                IsHighPriority: true),
+                CancellationToken.None));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_notifications?.OwnerSmsNumber))
+        {
+            await TrySendAsync(() => _sms.SendAsync(new SmsMessage(
+                _notifications.OwnerSmsNumber!,
+                $"CALL-OUT [{_businessName}] {refId}: {caregiverName} missing {shiftDate} for {patientAssignment}.",
+                _notifications.TwilioFromNumber),
+                CancellationToken.None));
+        }
+
+        return JsonSerializer.Serialize(new { success = true, referenceId = refId, status = IntakeStatuses.Open });
+    }
+
+    [KernelFunction("submit_client_inquiry")]
+    [Description("Save a direct new client or family care inquiry for intake follow-up and assessment scheduling.")]
+    public async Task<string> SubmitClientInquiry(
+        [Description("Prospective client's full name.")] string clientName,
+        [Description("Contact phone number.")] string contactPhone,
+        [Description("City, town, or service location.")] string serviceLocation,
+        [Description("Requested care needs (non-clinical summary).")] string careRequirements,
+        [Description("Contact email address, if given.")] string? contactEmail = null,
+        [Description("Preferred care schedule/days.")] string? preferredSchedule = null,
+        [Description("Payment or insurance type (Medicare, Medicaid, Private Pay, etc.).")] string? paymentOrInsurance = null)
+    {
+        var refId = GenerateRef("CLI");
+        var inquiry = new ClientInquiry(
+            refId, _tenantId, _callIdAccessor(),
+            clientName.Trim(), contactPhone.Trim(), contactEmail?.Trim(),
+            serviceLocation.Trim(), careRequirements.Trim(),
+            preferredSchedule?.Trim(), paymentOrInsurance?.Trim(),
+            IntakeStatuses.New, null, DateTimeOffset.UtcNow);
+
+        await _store.AddClientInquiryAsync(inquiry, CancellationToken.None);
+
+        if (!string.IsNullOrWhiteSpace(_notifications?.OwnerEmail))
+        {
+            await TrySendAsync(() => _email.SendAsync(new EmailMessage(
+                _notifications.OwnerEmail!,
+                $"[{_businessName}] New Client Inquiry ({refId})",
+                $"Ref: {refId}\nClient: {clientName}\nPhone: {contactPhone}\nEmail: {contactEmail ?? "—"}\nLocation: {serviceLocation}\nCare Needs: {careRequirements}\nSchedule: {preferredSchedule ?? "—"}\nPayment/Insurance: {paymentOrInsurance ?? "—"}"),
+                CancellationToken.None));
+        }
+
+        return JsonSerializer.Serialize(new { success = true, referenceId = refId, status = IntakeStatuses.New });
+    }
+
+    [KernelFunction("log_complaint")]
+    [Description("Record a complaint or grievance, assign it to the relevant department, and return a reference number.")]
+    public async Task<string> LogComplaint(
+        [Description("Caller's full name.")] string callerName,
+        [Description("Caller's callback phone number.")] string callerPhone,
+        [Description("Category (e.g., Caregiver, Scheduling, Billing, ServiceQuality, Other).")] string category,
+        [Description("Description of the complaint or grievance.")] string description,
+        [Description("Department to assign (Intake, Scheduling, HR, Billing, Clinical, Management).")] string assignedDepartment = "Management",
+        [Description("Severity: Standard or High.")] string severity = "Standard")
+    {
+        var refId = GenerateRef("CMP");
+        var complaint = new ComplaintRecord(
+            refId, _tenantId, _callIdAccessor(),
+            callerName.Trim(), callerPhone.Trim(),
+            string.IsNullOrWhiteSpace(category) ? "General" : category.Trim(),
+            description.Trim(),
+            string.IsNullOrWhiteSpace(assignedDepartment) ? "Management" : assignedDepartment.Trim(),
+            string.IsNullOrWhiteSpace(severity) ? "Standard" : severity.Trim(),
+            IntakeStatuses.Open, null, DateTimeOffset.UtcNow, null);
+
+        await _store.AddComplaintAsync(complaint, CancellationToken.None);
+
+        var isHigh = string.Equals(severity, "High", StringComparison.OrdinalIgnoreCase);
+        var alertEmail = isHigh && !string.IsNullOrWhiteSpace(_notifications?.UrgentAlertEmail)
+            ? _notifications.UrgentAlertEmail
+            : _notifications?.OwnerEmail;
+        if (!string.IsNullOrWhiteSpace(alertEmail))
+        {
+            await TrySendAsync(() => _email.SendAsync(new EmailMessage(
+                alertEmail!,
+                $"[{_businessName}] {(isHigh ? "HIGH " : "")}Complaint Logged ({refId}) — {complaint.AssignedDepartment}",
+                $"Ref: {refId}\nCaller: {callerName} ({callerPhone})\nCategory: {complaint.Category}\nDepartment: {complaint.AssignedDepartment}\nSeverity: {complaint.Severity}\n\n{description}",
+                IsHighPriority: isHigh),
+                CancellationToken.None));
+        }
+
+        return JsonSerializer.Serialize(new { success = true, referenceId = refId, status = IntakeStatuses.Open, assignedDepartment = complaint.AssignedDepartment });
     }
 
     private async Task<string?> BuildResumeTargetAsync(string referenceId, NotificationSettingsEntry? notifications)

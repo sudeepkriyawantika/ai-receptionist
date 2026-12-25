@@ -1,29 +1,51 @@
 ﻿@using Receptionist.Infrastructure
+@{
+    var tenantId = ViewContext.RouteData.Values["tenantId"]?.ToString();
+    var hasSidebar = !string.IsNullOrWhiteSpace(tenantId) && User.Identity?.IsAuthenticated == true;
+    var path = Context.Request.Path.Value?.ToLowerInvariant() ?? "";
+    string NavClass(string segment) => path.EndsWith($"/{segment}") || path.Contains($"/{segment}/") ? "side-link active" : "side-link";
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · Receptionist Portal</title>
+    <link rel="icon" type="image/png" href="~/images/favicon.png" asp-append-version="true" />
+    <link rel="shortcut icon" href="~/favicon.ico" asp-append-version="true" />
     <script>
         (function () {
             var t = localStorage.getItem('rp-theme');
             if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
         })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body>
+<body class="@(hasSidebar ? "has-sidebar" : "")">
     <header class="appbar">
         <div class="appbar-inner">
-            <a class="brand" href="/"><span class="dot"></span>AI Assistant</a>
-            <div style="display:flex; align-items:center; gap:.85rem;">
+            <div style="display:flex; align-items:center; gap:.65rem;">
+                @if (hasSidebar)
+                {
+                    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle navigation">☰</button>
+                }
+                <a class="brand" href="/" title="GTIME Consultancy Services">
+                    <img src="~/images/gcs-logo.png" alt="GCS | GTIME Consultancy Services" class="brand-logo" asp-append-version="true" />
+                    <span class="brand-sep"></span>
+                    <span class="brand-sub">AI Assistant</span>
+                </a>
+            </div>
+            <div class="appbar-right">
                 <button type="button" class="theme-btn" id="themeToggle" title="Toggle light/dark theme">Theme</button>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
                     @if (User.IsInRole(PortalRoles.PlatformAdmin))
                     {
                         <a class="home" href="/">Tenants</a>
+                        <a class="home" href="/admins">Admins</a>
                         <span class="role-pill">Admin</span>
                     }
                     <span class="user-email">@User.Identity.Name</span>
@@ -34,25 +56,78 @@
             </div>
         </div>
     </header>
-    <main class="container">
-        @RenderBody()
-    </main>
+
+    @if (hasSidebar)
+    {
+        <div class="workspace-shell">
+            <aside class="sidebar" id="workspaceSidebar">
+                <div class="sidebar-head">
+                    <span class="sidebar-tenant mono">@tenantId</span>
+                </div>
+                <nav class="sidebar-nav" aria-label="Tenant navigation">
+                    <a class="@NavClass("overview")" href="/portal/@tenantId/overview">Overview</a>
+                    <a class="@NavClass("inbox")" href="/portal/@tenantId/inbox">Inbox</a>
+                    <a class="@NavClass("training")" href="/portal/@tenantId/training">Training</a>
+                    <a class="@NavClass("calls")" href="/portal/@tenantId/calls">Call log</a>
+                    <a class="@NavClass("team")" href="/portal/@tenantId/team">Team</a>
+                    <a class="@NavClass("config")" href="/portal/@tenantId/config">Configuration</a>
+                </nav>
+                @if (User.IsInRole(PortalRoles.PlatformAdmin))
+                {
+                    <div class="sidebar-footer">
+                        <a class="side-link" href="/">← All tenants</a>
+                        <a class="side-link" href="/Onboard">+ New tenant</a>
+                    </div>
+                }
+            </aside>
+            <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+            <main class="container container-wide">
+                @RenderBody()
+            </main>
+        </div>
+    }
+    else
+    {
+        <main class="container">
+            @RenderBody()
+        </main>
+    }
+
+    <footer class="site-footer">
+        © @DateTime.UtcNow.Year <a href="https://gtimecs.org/" target="_blank" rel="noopener">GTIME Consultancy Services</a> · AI Receptionist Platform
+    </footer>
+
     <script>
         (function () {
             var btn = document.getElementById('themeToggle');
-            if (!btn) return;
-            function label() {
-                var cur = document.documentElement.getAttribute('data-theme');
-                btn.textContent = cur === 'dark' ? 'Light' : cur === 'light' ? 'Dark' : 'Theme';
-            }
-            label();
-            btn.addEventListener('click', function () {
-                var cur = document.documentElement.getAttribute('data-theme');
-                var next = cur === 'dark' ? 'light' : 'dark';
-                document.documentElement.setAttribute('data-theme', next);
-                localStorage.setItem('rp-theme', next);
+            if (btn) {
+                function label() {
+                    var cur = document.documentElement.getAttribute('data-theme');
+                    btn.textContent = cur === 'dark' ? 'Light' : cur === 'light' ? 'Dark' : 'Theme';
+                }
                 label();
-            });
+                btn.addEventListener('click', function () {
+                    var cur = document.documentElement.getAttribute('data-theme');
+                    var next = cur === 'dark' ? 'light' : 'dark';
+                    document.documentElement.setAttribute('data-theme', next);
+                    localStorage.setItem('rp-theme', next);
+                    label();
+                });
+            }
+
+            var sBtn = document.getElementById('sidebarToggle');
+            var sidebar = document.getElementById('workspaceSidebar');
+            var backdrop = document.getElementById('sidebarBackdrop');
+            if (sBtn && sidebar) {
+                function close() { document.body.classList.remove('sidebar-open'); }
+                sBtn.addEventListener('click', function () {
+                    document.body.classList.toggle('sidebar-open');
+                    if (window.innerWidth > 860) {
+                        document.body.classList.toggle('sidebar-collapsed');
+                    }
+                });
+                if (backdrop) backdrop.addEventListener('click', close);
+            }
         })();
     </script>
 </body>

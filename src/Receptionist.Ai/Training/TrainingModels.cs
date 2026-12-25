@@ -107,4 +107,10 @@ public interface ITrainingStore
         string newSessionId,
         bool allowWaitlist,
         CancellationToken ct);
+
+    Task<TrainingBookingResult> PromoteEnrollmentAsync(string referenceId, CancellationToken ct) =>
+        Task.FromResult(new TrainingBookingResult(false, "not_supported", null, null, null, null));
+
+    Task<TrainingEnrollment?> PromoteNextFromWaitlistAsync(string sessionId, CancellationToken ct) =>
+        Task.FromResult<TrainingEnrollment?>(null);
 }

@@ -17,6 +17,12 @@ public static class PortalIdentitySeeder
                 await roleManager.CreateAsync(new IdentityRole(role));
         }
 
+        // Bootstrap the FIRST PlatformAdmin from configuration/user-secrets ONLY when
+        // no PlatformAdmin exists in the database yet. After that, manage admins in SQL via /admins.
+        var existingAdmins = await userManager.GetUsersInRoleAsync(PortalRoles.PlatformAdmin);
+        if (existingAdmins.Count > 0)
+            return;
+
         var adminEmail = configuration["Portal:AdminEmail"];
         var adminPassword = configuration["Portal:AdminPassword"];
         if (string.IsNullOrWhiteSpace(adminEmail) || string.IsNullOrWhiteSpace(adminPassword))

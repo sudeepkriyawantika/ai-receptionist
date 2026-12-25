@@ -37,6 +37,10 @@ public sealed class InboxModel : PageModel
     public IReadOnlyList<ProviderReferral> Referrals { get; private set; } = [];
     public IReadOnlyList<PatientMessage> Messages { get; private set; } = [];
     public IReadOnlyList<JobApplication> Applications { get; private set; } = [];
+    public IReadOnlyList<CaregiverCallout> Callouts { get; private set; } = [];
+    public IReadOnlyList<ClientInquiry> ClientInquiries { get; private set; } = [];
+    public IReadOnlyList<ComplaintRecord> Complaints { get; private set; } = [];
+    public Dictionary<string, ReferralEligibilityResult> ReferralScores { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public async Task<IActionResult> OnGetAsync(string tenantId, string? tab, string? updated, CancellationToken ct)
     {
@@ -53,7 +57,14 @@ public sealed class InboxModel : PageModel
             ? await store.ListPatientMessagesAsync(MessagePriority.Urgent, null, 100, ct)
             : await store.ListPatientMessagesAsync(null, null, 100, ct);
         Referrals = await store.ListProviderReferralsAsync(null, 100, ct);
+        ReferralScores = Referrals.ToDictionary(
+            r => r.ReferenceId,
+            r => ReferralEligibilityScorer.Evaluate(r, entry.ServiceArea),
+            StringComparer.OrdinalIgnoreCase);
         Applications = await store.ListJobApplicationsAsync(null, 100, ct);
+        Callouts = await store.ListCaregiverCalloutsAsync(null, 100, ct);
+        ClientInquiries = await store.ListClientInquiriesAsync(null, 100, ct);
+        Complaints = await store.ListComplaintsAsync(null, 100, ct);
 
         return Page();
     }
@@ -104,14 +115,19 @@ public sealed class InboxModel : PageModel
         if (app is null || string.IsNullOrWhiteSpace(app.ResumeBlobPath))
             return NotFound();
 
+        await AuditAsync(entry.TenantId, "ResumeDownloaded", "JobApplication", referenceId, ct);
+
+        var sasUrl = await _resumeStorage.GetDownloadUrlAsync(app.ResumeBlobPath, TimeSpan.FromMinutes(5), ct);
+        if (!string.IsNullOrWhiteSpace(sasUrl))
+            return Redirect(sasUrl);
+
         var stream = await _resumeStorage.OpenReadAsync(app.ResumeBlobPath, ct);
         if (stream is null) return NotFound();
 
-        await AuditAsync(entry.TenantId, "ResumeDownloaded", "JobApplication", referenceId, ct);
         return File(stream, app.ResumeContentType ?? "application/octet-stream", app.ResumeFileName ?? $"{referenceId}-resume");
     }
 
-    public async Task<IActionResult> OnPostRegenerateResumeLinkAsync(string tenantId, string referenceId, CancellationToken ct)
+    public async Task<IActionResult> OnPostRegenerateResumeLinkAsync(string tenantId, string referenceId, string? overrideEmail, CancellationToken ct)
     {
         var entry = await _configStore.GetEntryAsync(tenantId, ct);
         if (entry is null) return NotFound();
@@ -123,7 +139,41 @@ public sealed class InboxModel : PageModel
         await AuditAsync(entry.TenantId, "ResumeLinkIssued", "JobApplication", referenceId, ct);
 
         var uploadUrl = $"{Request.Scheme}://{Request.Host}/apply/upload/{rawToken}";
-        return RedirectToPage(new { tenantId, tab = "applicants", updated = $"{referenceId} — upload link (7d): {uploadUrl}" });
+        var note = string.IsNullOrWhiteSpace(overrideEmail) ? "" : $" (intended for {overrideEmail.Trim()})";
+        return RedirectToPage(new { tenantId, tab = "applicants", updated = $"{referenceId}{note} — upload link (7d): {uploadUrl}" });
+    }
+
+    public async Task<IActionResult> OnPostUpdateCalloutAsync(
+        string tenantId, string referenceId, string status, string? ownerNotes, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+        var store = new SqlIntakeStore(_dbOptions, entry.TenantId);
+        await store.UpdateCaregiverCalloutStatusAsync(referenceId, status, ownerNotes, ct);
+        await AuditAsync(entry.TenantId, "CalloutStatusUpdated", "CaregiverCallout", referenceId, ct);
+        return RedirectToPage(new { tenantId, tab = "callouts", updated = referenceId });
+    }
+
+    public async Task<IActionResult> OnPostUpdateInquiryAsync(
+        string tenantId, string referenceId, string status, string? ownerNotes, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+        var store = new SqlIntakeStore(_dbOptions, entry.TenantId);
+        await store.UpdateClientInquiryStatusAsync(referenceId, status, ownerNotes, ct);
+        await AuditAsync(entry.TenantId, "InquiryStatusUpdated", "ClientInquiry", referenceId, ct);
+        return RedirectToPage(new { tenantId, tab = "inquiries", updated = referenceId });
+    }
+
+    public async Task<IActionResult> OnPostUpdateComplaintAsync(
+        string tenantId, string referenceId, string status, string? assignedDepartment, string? resolutionNotes, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+        var store = new SqlIntakeStore(_dbOptions, entry.TenantId);
+        await store.UpdateComplaintStatusAsync(referenceId, status, assignedDepartment, resolutionNotes, ct);
+        await AuditAsync(entry.TenantId, "ComplaintStatusUpdated", "Complaint", referenceId, ct);
+        return RedirectToPage(new { tenantId, tab = "complaints", updated = referenceId });
     }
 
     private async Task AuditAsync(string tenantId, string action, string targetType, string targetId, CancellationToken ct)

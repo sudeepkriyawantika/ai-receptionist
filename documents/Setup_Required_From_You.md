@@ -11,21 +11,24 @@ Run from `src/Receptionist.Portal` (shared `UserSecretsId`: `554ee218-4f67-4dbd-
 | Key | Currently Set? | Value Needed |
 | --- | :---: | --- |
 | `ConnectionStrings:ReceptionistDb` | ✅ | *(already configured)* |
-| `Portal:AdminEmail` | ✅ | *(already configured)* |
-| `Portal:AdminPassword` | ✅ | *(already configured)* |
+| `Portal:AdminEmail` | ✅ | **Bootstrap only** — used only if zero `PlatformAdmin` users exist in Azure SQL. Manage admins afterwards in `/admins`. |
+| `Portal:AdminPassword` | ✅ | **Bootstrap only** — ignored once at least one `PlatformAdmin` exists in Azure SQL. |
+| `Portal:ReloadApiKey` | ❌ | Optional secret header (`X-Reload-Key`) to protect `POST /internal/reload-tenants` on `Receptionist.Telephony` for hot-reloading tenant configs. |
 | `Twilio:AccountSid` | ✅ | *(already configured)* |
 | `Twilio:AuthToken` | ✅ | *(already configured)* |
 | `Twilio:FromNumber` | ❌ | Default E.164 SMS sender number (e.g., `+18564468931`), or leave blank if set per tenant |
 | `Graph:ClientId` / `TenantId` / `ClientSecret` / `Mailbox` | ✅ | *(already configured)* |
 | `AzureOpenAI:*` / `AzureSpeech:*` | ✅ | *(already configured)* |
 | `ApplicationInsights:ConnectionString` | ✅ | *(already configured)* |
-| `AzureStorage:ConnectionString` | ❌ | Needed when switching from `LocalResumeStorage` to **Azure Blob Storage** |
-| `AzureStorage:ResumesContainer` | ❌ | Private container name (recommended: `resumes`) |
+| `AzureStorage:ConnectionString` | ❌ | **Required for Azure Blob Storage** (private `resumes` container + 5-min read-only SAS download links). Falls back to `LocalResumeStorage` if unset. |
+| `AzureStorage:BlobServiceUri` | ❌ | Alternative to `ConnectionString` when using Managed Identity in production (e.g., `https://<account>.blob.core.windows.net`). |
+| `AzureStorage:ResumesContainer` | ❌ | Private container name (recommended: `resumes`). |
 
 ```powershell
 dotnet user-secrets set "Twilio:FromNumber" "+1XXXXXXXXXX" --project src/Receptionist.Portal
 dotnet user-secrets set "AzureStorage:ConnectionString" "<blob-connection-string>" --project src/Receptionist.Portal
 dotnet user-secrets set "AzureStorage:ResumesContainer" "resumes" --project src/Receptionist.Portal
+dotnet user-secrets set "Portal:ReloadApiKey" "<random-secret>" --project src/Receptionist.Portal
 ```
 
 ---
@@ -80,12 +83,29 @@ dotnet user-secrets set "AzureStorage:ResumesContainer" "resumes" --project src/
 
 ---
 
-## 3. Portal Users & Agency Access
+## 3. Portal Users, Platform Admins & Agency Access
 
-- [ ] **PlatformAdmin:** already seeded from `Portal:AdminEmail` / `Portal:AdminPassword` in `user-secrets`.
+- [ ] **First `PlatformAdmin` bootstrap:** Seeded once from `Portal:AdminEmail` / `Portal:AdminPassword` **only when no `PlatformAdmin` exists in Azure SQL**.
+- [ ] **Additional `PlatformAdmin` accounts:** Once signed in as an admin, open **`/admins`** in the Portal to grant or revoke `PlatformAdmin` access in the database (only existing admins can add/remove admins; self-removal and removing the last admin are blocked).
 - [ ] Invite the Victory Healthcare owner / staff in `/portal/victory-healthcare/team`:
   - Agency Owner email (`TenantOwner`): `________________`
   - Optional Staff email(s) (`TenantStaff`): `________________`
+
+---
+
+## 3B. EF Core Migration for Phase 6 Tables
+
+New tables added to `BookingDbContext` (`CaregiverCallouts`, `ClientInquiries`, `Complaints`). After restoring packages (`Azure.Storage.Blobs` was added), run:
+
+```powershell
+dotnet ef migrations add AddPhase6Tables --project src/Receptionist.Infrastructure --startup-project src/Receptionist.Infrastructure --output-dir Migrations/SqlServer
+
+# Set your live Azure SQL connection string for database update:
+$env:RECEPTIONIST_DB_CONNECTION = "<your-azure-sql-connection-string>"
+dotnet ef database update --project src/Receptionist.Infrastructure --startup-project src/Receptionist.Infrastructure
+```
+
+Note: `Receptionist.Telephony` now runs `MigrateAsync()` **only in Development**. Production deployments should run `dotnet ef database update` in CI/CD.
 
 ---
 

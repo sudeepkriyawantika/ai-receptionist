@@ -1,0 +1,77 @@
+@page "/admins"
+@model Receptionist.Portal.Pages.AdminsModel
+@{
+    ViewData["Title"] = "Platform Admins";
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    Platform Admins
+</div>
+
+<div class="page-head">
+    <h1>Platform Admins</h1>
+    <div class="sub">Manage global administrator accounts. Only an existing administrator can grant or revoke access.</div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Banner))
+{
+    <div class="banner">@Model.Banner</div>
+}
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="errors">@Model.ErrorMessage</div>
+}
+
+<div class="card">
+    <h2>Add platform admin</h2>
+    <form method="post" asp-page-handler="AddAdmin">
+        <div class="field-grid">
+            <div class="field">
+                <label asp-for="NewEmail">Email</label>
+                <input asp-for="NewEmail" type="email" placeholder="admin@company.com" required />
+            </div>
+            <div class="field">
+                <label asp-for="TempPassword">Temporary password (only needed for new users)</label>
+                <input asp-for="TempPassword" type="password" placeholder="Min 8 characters" />
+            </div>
+        </div>
+        <div class="page-actions">
+            <button type="submit" class="btn">Grant PlatformAdmin</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Current platform admins (@Model.Admins.Count)</h2>
+    <table class="table">
+        <thead>
+            <tr><th>Email</th><th>Role</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var a in Model.Admins)
+            {
+                <tr>
+                    <td>
+                        @a.Email
+                        @if (a.IsCurrentUser)
+                        {
+                            <span class="badge badge-booked" style="margin-left:.4rem;">You</span>
+                        }
+                    </td>
+                    <td><span class="role-pill">PlatformAdmin</span></td>
+                    <td style="text-align:right;">
+                        @if (!a.IsCurrentUser && Model.Admins.Count > 1)
+                        {
+                            <form method="post" asp-page-handler="RemoveAdmin" style="display:inline;">
+                                <input type="hidden" name="userId" value="@a.UserId" />
+                                <button type="submit" class="icon-btn">Revoke</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

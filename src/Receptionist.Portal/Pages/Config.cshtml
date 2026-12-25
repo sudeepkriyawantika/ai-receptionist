@@ -28,11 +28,11 @@
 
 @if (Model.Saved)
 {
-    <div class="banner">Saved. Restart the receptionist host to apply changes to live calls.</div>
+    <div class="banner">Your settings have been saved.</div>
 }
 @if (Request.Query["calendar"] == "connected")
 {
-    <div class="banner">Calendar connected. Restart the receptionist host to apply to live calls.</div>
+    <div class="banner">Calendar connected successfully.</div>
 }
 @if (Request.Query["calendar"] == "failed")
 {
@@ -42,7 +42,19 @@
 <form method="post">
     <div asp-validation-summary="All" class="errors"></div>
 
-    <div class="card">
+    <div class="filter-pills" style="margin-bottom:1rem;">
+        <a class="pill" href="#sec-identity">Identity</a>
+        <a class="pill" href="#sec-hours">Hours</a>
+        <a class="pill" href="#sec-behaviour">Safety &amp; Prompt</a>
+        <a class="pill" href="#sec-flows">Flows &amp; 24/7</a>
+        <a class="pill" href="#sec-escalation">Emergency &amp; Transfers</a>
+        <a class="pill" href="#sec-notifications">Notifications &amp; Training</a>
+        <a class="pill" href="#sec-services">Services</a>
+        <a class="pill" href="#sec-faq">FAQ</a>
+        <a class="pill" href="#sec-calendar">Calendar</a>
+    </div>
+
+    <div class="card" id="sec-identity">
         <h2>Identity</h2>
         <div class="field-grid">
             <div class="field">
@@ -76,7 +88,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-hours">
         <h2>Business hours</h2>
         <div class="field-grid">
             <div class="field">
@@ -105,7 +117,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-behaviour">
         <h2>Behaviour</h2>
         <div class="field-grid">
             <div class="field wide">
@@ -131,7 +143,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-services">
         <div class="card-head">
             <h2>Services</h2>
             <button type="submit" asp-page-handler="AddService" formnovalidate class="btn-sm">+ Add service</button>
@@ -178,7 +190,7 @@
         }
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-flows">
         <h2>Health Agency Flows &amp; 24/7 Mode</h2>
         <div class="field-grid">
             <div class="field wide">
@@ -198,7 +210,54 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-escalation">
+        <h2>Jurisdiction, Emergency &amp; Department Transfers</h2>
+        <div class="field-grid">
+            <div class="field">
+                <label asp-for="Form.Jurisdiction">Jurisdiction</label>
+                <input asp-for="Form.Jurisdiction" placeholder="US / UK / CA" />
+            </div>
+            <div class="field">
+                <label asp-for="Form.EmergencyNumber">Emergency number</label>
+                <input asp-for="Form.EmergencyNumber" placeholder="911" />
+                <div class="hint">Spoken during medical emergencies (never hardcoded).</div>
+            </div>
+            <div class="field">
+                <label asp-for="Form.OnCallNurseNumber">On-call nurse / clinical escalation #</label>
+                <input asp-for="Form.OnCallNurseNumber" placeholder="+1 973 555 0111" />
+            </div>
+            <div class="field wide">
+                <label asp-for="Form.AfterHoursEscalationNote">After-hours escalation note</label>
+                <textarea asp-for="Form.AfterHoursEscalationNote" rows="2" placeholder="Instructions for after-hours clinical or urgent escalations"></textarea>
+            </div>
+            <div class="field">
+                <label asp-for="Form.DeptIntake">Department: Intake</label>
+                <input asp-for="Form.DeptIntake" placeholder="+1 ..." />
+            </div>
+            <div class="field">
+                <label asp-for="Form.DeptScheduling">Department: Scheduling</label>
+                <input asp-for="Form.DeptScheduling" placeholder="+1 ..." />
+            </div>
+            <div class="field">
+                <label asp-for="Form.DeptHr">Department: HR / Recruiting</label>
+                <input asp-for="Form.DeptHr" placeholder="+1 ..." />
+            </div>
+            <div class="field">
+                <label asp-for="Form.DeptBilling">Department: Billing</label>
+                <input asp-for="Form.DeptBilling" placeholder="+1 ..." />
+            </div>
+            <div class="field">
+                <label asp-for="Form.DeptClinical">Department: Clinical</label>
+                <input asp-for="Form.DeptClinical" placeholder="+1 ..." />
+            </div>
+            <div class="field">
+                <label asp-for="Form.DeptManagement">Department: Management</label>
+                <input asp-for="Form.DeptManagement" placeholder="+1 ..." />
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="sec-notifications">
         <h2>Notifications &amp; Training Defaults</h2>
         <div class="field-grid">
             <div class="field">
@@ -214,7 +273,7 @@
                 <input asp-for="Form.OwnerSmsNumber" placeholder="+1 973 555 0100" />
             </div>
             <div class="field">
-                <label asp-for="Form.TwilioFromNumber">Twilio From number (override)</label>
+                <label asp-for="Form.TwilioFromNumber">Outbound SMS number (optional)</label>
                 <input asp-for="Form.TwilioFromNumber" placeholder="+1 973 555 0199" />
             </div>
             <div class="field">
@@ -242,7 +301,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-faq">
         <h2>FAQ</h2>
         <div class="field-grid">
             <div class="field wide">
@@ -253,12 +312,13 @@
         </div>
     </div>
 
-    <div class="page-actions">
+    <div class="page-actions" style="position:sticky; bottom:0; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:.75rem 1rem; box-shadow:var(--shadow); z-index:5; display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-size:.88rem; color:var(--muted);">Changes save immediately.</span>
         <button type="submit" class="btn">Save changes</button>
     </div>
 </form>
 
-<div class="card">
+<div class="card" id="sec-calendar">
     <h2>Calendar</h2>
     @if (cal is null || string.Equals(cal.Provider, "none", StringComparison.OrdinalIgnoreCase))
     {

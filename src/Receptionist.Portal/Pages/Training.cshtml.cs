@@ -36,6 +36,10 @@ public sealed class TrainingModel : PageModel
     [BindProperty] public int NewMaxCapacity { get; set; } = 20;
     [BindProperty] public string? NewLocation { get; set; }
 
+    [BindProperty] public string CourseName { get; set; } = "";
+    [BindProperty] public string? CourseDescription { get; set; }
+    [BindProperty] public int CourseDurationMinutes { get; set; } = 120;
+
     public async Task<IActionResult> OnGetAsync(string tenantId, string? sessionId, string? msg, CancellationToken ct)
     {
         var entry = await _configStore.GetEntryAsync(tenantId, ct);
@@ -109,6 +113,51 @@ public sealed class TrainingModel : PageModel
         var store = new SqlTrainingStore(_dbOptions, entry.TenantId);
         await store.CancelEnrollmentAsync(referenceId, ct);
         return RedirectToPage(new { tenantId, sessionId, msg = $"Cancelled booking {referenceId}." });
+    }
+
+    public async Task<IActionResult> OnPostPromoteEnrollmentAsync(string tenantId, string sessionId, string referenceId, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+
+        var store = new SqlTrainingStore(_dbOptions, entry.TenantId);
+        var result = await store.PromoteEnrollmentAsync(referenceId, ct);
+        var msg = result.Success
+            ? $"Promoted {referenceId} from waitlist to Confirmed."
+            : $"Could not promote {referenceId}: {result.Error}.";
+        return RedirectToPage(new { tenantId, sessionId, msg });
+    }
+
+    public async Task<IActionResult> OnPostMoveEnrollmentAsync(string tenantId, string sessionId, string referenceId, string newSessionId, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+
+        var store = new SqlTrainingStore(_dbOptions, entry.TenantId);
+        var allowWaitlist = entry.Training?.AllowWaitlist ?? true;
+        var result = await store.RescheduleEnrollmentAsync(referenceId, newSessionId, allowWaitlist, ct);
+        var msg = result.Success
+            ? $"Moved {referenceId} to session {newSessionId} ({result.Status})."
+            : $"Could not move {referenceId}: {result.Error}.";
+        return RedirectToPage(new { tenantId, sessionId, msg });
+    }
+
+    public async Task<IActionResult> OnPostAddCourseAsync(string tenantId, CancellationToken ct)
+    {
+        var entry = await _configStore.GetEntryAsync(tenantId, ct);
+        if (entry is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(CourseName))
+            return RedirectToPage(new { tenantId, msg = "Course name is required." });
+
+        var id = new string(CourseName.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+        if (string.IsNullOrWhiteSpace(id)) id = $"course-{Guid.NewGuid():N}"[..12];
+
+        var store = new SqlTrainingStore(_dbOptions, entry.TenantId);
+        await store.UpsertCourseAsync(new TrainingCourse(
+            id, entry.TenantId, CourseName.Trim(), CourseDescription?.Trim() ?? "",
+            Math.Clamp(CourseDurationMinutes, 15, 600), true), ct);
+
+        return RedirectToPage(new { tenantId, msg = $"Added course '{CourseName.Trim()}'." });
     }
 
     public async Task<IActionResult> OnGetExportCsvAsync(string tenantId, string sessionId, CancellationToken ct)

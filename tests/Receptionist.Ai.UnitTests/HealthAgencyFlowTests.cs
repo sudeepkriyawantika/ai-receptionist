@@ -276,6 +276,9 @@ public class HealthAgencyFlowTests
     [InlineData("join_training_waitlist", """{"success":true,"referenceId":"VH-TRN-3"}""", CallOutcome.TrainingWaitlisted, "Training", "VH-TRN-3")]
     [InlineData("cancel_training_booking", """{"success":true,"referenceId":"VH-TRN-4"}""", CallOutcome.TrainingCancelled, "Training", "VH-TRN-4")]
     [InlineData("reschedule_training_booking", """{"success":true,"referenceId":"VH-TRN-5","status":"Confirmed"}""", CallOutcome.TrainingBooked, "Training", "VH-TRN-5")]
+    [InlineData("log_caregiver_callout", """{"success":true,"referenceId":"VH-CO-1"}""", CallOutcome.CaregiverCalloutLogged, "Callout", "VH-CO-1")]
+    [InlineData("submit_client_inquiry", """{"success":true,"referenceId":"VH-CLI-1"}""", CallOutcome.ClientInquiryLogged, "ClientInquiry", "VH-CLI-1")]
+    [InlineData("log_complaint", """{"success":true,"referenceId":"VH-CMP-1"}""", CallOutcome.ComplaintLogged, "Complaint", "VH-CMP-1")]
     public void CallRecord_Observe_MapsAgencyOutcomesAndReferences(
         string toolName, string resultJson, CallOutcome expectedOutcome, string expectedFlow, string expectedRef)
     {
@@ -295,6 +298,50 @@ public class HealthAgencyFlowTests
         rec.Observe("submit_provider_referral", "{not valid json");
         Assert.Equal(CallOutcome.Handled, rec.DeriveOutcome());
         Assert.Null(rec.ReferenceId);
+    }
+
+    // ── Phase 6: Eligibility scoring & Priority 1/2 intake tools ─────────────
+
+    [Fact]
+    public void ReferralEligibilityScorer_ScoresEligibleAndFlagsClinicalExclusions()
+    {
+        var eligible = new ProviderReferral(
+            "VH-PR-1", "victory-healthcare", null, "Dr. Lee", "Aetna", "+15551112222", null, "Call",
+            "Jane Doe", "M-123", "Newark", "Daily personal care assistance", IntakeStatuses.PendingReview, null,
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        var res1 = ReferralEligibilityScorer.Evaluate(eligible, "Essex County including Newark and South Orange");
+        Assert.Equal(100, res1.Score);
+        Assert.Equal("LikelyEligible", res1.Recommendation);
+
+        var excluded = eligible with { PatientCity = "Miami", ProblemSummary = "Needs IV infusion and ventilator support" };
+        var res2 = ReferralEligibilityScorer.Evaluate(excluded, "Essex County, NJ");
+        Assert.True(res2.Score < 50);
+        Assert.Equal("ManualCheckRequired", res2.Recommendation);
+        Assert.Contains(res2.Reasons, r => r.Contains("iv infusion", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Phase6Tools_LogCalloutInquiryAndComplaint()
+    {
+        var store = new InMemoryIntakeStore();
+        var email = new RecordingEmailSender();
+        var sms = new RecordingSmsSender();
+        var plugin = new IntakePlugin(MakeTenant(), store, email, sms);
+
+        var co = await plugin.LogCaregiverCallout("Sam", "+15551110000", "Mary", "2026-12-26 9am", "Flu", "CG-9");
+        using (var d = JsonDocument.Parse(co))
+            Assert.True(d.RootElement.GetProperty("success").GetBoolean());
+
+        var cli = await plugin.SubmitClientInquiry("Pat", "+15552220000", "Union", "Companion care", "pat@test.com", "Weekdays", "Medicaid");
+        using (var d = JsonDocument.Parse(cli))
+            Assert.True(d.RootElement.GetProperty("success").GetBoolean());
+
+        var cmp = await plugin.LogComplaint("Lee", "+15553330000", "Scheduling", "Late caregiver arrival", "Scheduling", "High");
+        using (var d = JsonDocument.Parse(cmp))
+            Assert.Equal("Scheduling", d.RootElement.GetProperty("assignedDepartment").GetString());
+
+        Assert.Equal(3, email.Sent.Count);
+        Assert.Single(sms.Sent);
     }
 
     // ── Test Fakes ───────────────────────────────────────────────────────────
