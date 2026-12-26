@@ -54,6 +54,12 @@
         </div>
 
         <div class="field">
+            <label asp-for="Form.VoiceName">Agent voice</label>
+            <select asp-for="Form.VoiceName" id="voiceSelect" asp-items="Receptionist.Portal.Forms.AgentVoiceOptions.ForSelect(Model.Form.VoiceName)"></select>
+            <div class="hint">Choose whether the receptionist speaks with a female or male voice.</div>
+        </div>
+
+        <div class="field">
             <label asp-for="Form.TimeZoneId">Time zone</label>
             <select asp-for="Form.TimeZoneId" id="tzSelect" asp-items="Receptionist.Portal.Forms.TimeZoneOptions.ForSelect(Model.Form.TimeZoneId)">
                 <option value="">Select a time zone…</option>
@@ -104,6 +110,8 @@
             <dd class="mono" id="revSlug">—</dd>
             <dt>Agent name</dt>
             <dd id="revAgent">—</dd>
+            <dt>Agent voice</dt>
+            <dd id="revVoice">—</dd>
             <dt>Time zone</dt>
             <dd class="mono" id="revTz">—</dd>
             <dt>Template</dt>
@@ -126,6 +134,7 @@
         var indicators = document.querySelectorAll('[data-step-indicator]');
         var biz = document.getElementById('bizName');
         var agent = document.getElementById('agentName');
+        var voice = document.getElementById('voiceSelect');
         var tz = document.getElementById('tzSelect');
         var tpl = document.getElementById('tplSelect');
         var phone = document.getElementById('phoneInput');
@@ -142,6 +151,7 @@
             document.getElementById('revBiz').textContent = biz.value.trim() || '—';
             document.getElementById('revSlug').textContent = slug;
             document.getElementById('revAgent').textContent = agent.value.trim() || '—';
+            document.getElementById('revVoice').textContent = voice.options[voice.selectedIndex].text;
             document.getElementById('revTz').textContent = tz.value || '—';
             document.getElementById('revTpl').textContent = tpl.options[tpl.selectedIndex].text;
             document.getElementById('revPhone').textContent = phone.value.trim() || '—';

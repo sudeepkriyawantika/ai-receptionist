@@ -236,6 +236,15 @@ app.Map("/media", async (HttpContext context) =>
 
     AzureSpeechOptions speechCfg = configuration.GetSection("AzureSpeech").Get<AzureSpeechOptions>()
         ?? throw new InvalidOperationException("Missing AzureSpeech configuration in user secrets.");
+    if (!string.IsNullOrWhiteSpace(activeConfig.VoiceName))
+    {
+        speechCfg = new AzureSpeechOptions
+        {
+            Key = speechCfg.Key,
+            Region = speechCfg.Region,
+            VoiceName = activeConfig.VoiceName
+        };
+    }
     var speechOptions = Options.Create(speechCfg);
 
     // Per-call transfer target: re-point THIS call (media.CallSid) at the tenant's human line.

@@ -6,6 +6,7 @@ public sealed class ConfigForm
 {
     [Required] public string BusinessName { get; set; } = "";
     [Required] public string AgentName { get; set; } = "";
+    public string VoiceName { get; set; } = AgentVoiceOptions.DefaultFemale;
     public string Location { get; set; } = "";
     [Required] public string TimeZoneId { get; set; } = "";
     public string ToneInstructions { get; set; } = "";

@@ -10,6 +10,7 @@ public sealed class TenantEntry
     public List<string> PhoneNumbers { get; set; } = [];
     public string BusinessName { get; set; } = "";
     public string AgentName { get; set; } = "";
+    public string? VoiceName { get; set; }
     public string Location { get; set; } = "";
     public string TimeZoneId { get; set; } = "";
     public string ToneInstructions { get; set; } = "";

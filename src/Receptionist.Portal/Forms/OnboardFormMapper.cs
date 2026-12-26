@@ -17,6 +17,7 @@ public static class OnboardFormMapper
             TenantId = tenantId,
             BusinessName = form.BusinessName.Trim(),
             AgentName = form.AgentName.Trim(),
+            VoiceName = string.IsNullOrWhiteSpace(form.VoiceName) ? AgentVoiceOptions.DefaultFemale : form.VoiceName.Trim(),
             TimeZoneId = form.TimeZoneId.Trim(),
             PhoneNumbers = new List<string> { form.FirstPhoneNumber.Trim() },
             BusinessHours = new BusinessHoursEntry

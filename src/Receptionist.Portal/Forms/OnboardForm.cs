@@ -8,6 +8,7 @@ public sealed class OnboardForm
 {
     [Required] public string BusinessName { get; set; } = "";
     [Required] public string AgentName { get; set; } = "";
+    public string VoiceName { get; set; } = AgentVoiceOptions.DefaultFemale;
     [Required] public string TimeZoneId { get; set; } = "";
 
     // At least one number — so the tenant is reachable, and so there's something to collision-check.

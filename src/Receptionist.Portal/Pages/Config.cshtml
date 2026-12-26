@@ -68,6 +68,10 @@
                 <span asp-validation-for="Form.AgentName"></span>
             </div>
             <div class="field">
+                <label asp-for="Form.VoiceName">Agent voice</label>
+                <select asp-for="Form.VoiceName" asp-items="Receptionist.Portal.Forms.AgentVoiceOptions.ForSelect(Model.Form.VoiceName)"></select>
+            </div>
+            <div class="field">
                 <label asp-for="Form.Location">Location</label>
                 <input asp-for="Form.Location" />
             </div>

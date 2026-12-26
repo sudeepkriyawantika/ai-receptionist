@@ -9,6 +9,7 @@ public static class ConfigFormMapper
     {
         BusinessName = e.BusinessName,
         AgentName = e.AgentName,
+        VoiceName = string.IsNullOrWhiteSpace(e.VoiceName) ? AgentVoiceOptions.DefaultFemale : e.VoiceName,
         Location = e.Location,
         TimeZoneId = e.TimeZoneId,
         ToneInstructions = e.ToneInstructions,
@@ -60,6 +61,7 @@ public static class ConfigFormMapper
     {
         e.BusinessName = form.BusinessName.Trim();
         e.AgentName = form.AgentName.Trim();
+        e.VoiceName = NullIfEmpty(form.VoiceName) ?? AgentVoiceOptions.DefaultFemale;
         e.Location = form.Location.Trim();
         e.TimeZoneId = form.TimeZoneId.Trim();
         e.ToneInstructions = form.ToneInstructions;

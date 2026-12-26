@@ -36,6 +36,7 @@ public static class TenantConfigMapper
             entry.Calendar is null
                 ? new CalendarConfig(CalendarProviderKind.None, null)
                 : new CalendarConfig(Enum.Parse<CalendarProviderKind>(entry.Calendar.Provider, ignoreCase: true), entry.Calendar.CalendarId),
-            entry.TransferNumber);
+            entry.TransferNumber,
+            string.IsNullOrWhiteSpace(entry.VoiceName) ? null : entry.VoiceName.Trim());
     }
 }
