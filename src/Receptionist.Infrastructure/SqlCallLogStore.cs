@@ -31,7 +31,8 @@ public sealed class SqlCallLogStore : ICallLogStore
             TtsCharacters = entry.TtsCharacters,
             LlmCostUsd = entry.LlmCostUsd,
             TelephonyCostUsd = entry.TelephonyCostUsd,
-            SpeechCostUsd = entry.SpeechCostUsd
+            SpeechCostUsd = entry.SpeechCostUsd,
+            TelephonyCostSource = entry.TelephonyCostSource
         };
         
         db.CallLogs.Add(callLogRow);
@@ -65,6 +66,7 @@ public sealed class SqlCallLogStore : ICallLogStore
             DurationSeconds: row.DurationSeconds,
             LlmCostUsd: row.LlmCostUsd,
             TelephonyCostUsd: row.TelephonyCostUsd,
-            SpeechCostUsd: row.SpeechCostUsd)).ToList();
+            SpeechCostUsd: row.SpeechCostUsd,
+            TelephonyCostSource: row.TelephonyCostSource)).ToList();
     }
 }

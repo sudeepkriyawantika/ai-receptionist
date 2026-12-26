@@ -28,4 +28,5 @@ public sealed record CallLogEntry(
     string? ReferenceId = null, string? FlowType = null,
     // --- cost fields; defaults keep every existing construction site compiling ---
     int InputTokens = 0, int OutputTokens = 0, int TtsCharacters = 0, int DurationSeconds = 0,
-    decimal LlmCostUsd = 0m, decimal TelephonyCostUsd = 0m, decimal SpeechCostUsd = 0m);
+    decimal LlmCostUsd = 0m, decimal TelephonyCostUsd = 0m, decimal SpeechCostUsd = 0m,
+    string TelephonyCostSource = "Estimated");

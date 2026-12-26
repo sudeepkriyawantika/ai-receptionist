@@ -12,4 +12,9 @@ public sealed class CostRates
     public decimal SttPerMinute         { get; set; }
     public decimal TelephonyPerMinute   { get; set; }
     public decimal BillingMarkup        { get; set; } = 1.0m;
+
+    // Twilio actual-price backfill (telephony). When on, a background sweeper replaces the
+    // duration-based estimate with Twilio's real per-call price once the call is rated.
+    public bool UseTwilioActualPricing        { get; set; } = true;
+    public int  TwilioBackfillIntervalSeconds { get; set; } = 120;
 }

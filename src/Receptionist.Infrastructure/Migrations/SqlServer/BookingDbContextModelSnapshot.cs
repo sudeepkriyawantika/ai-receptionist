@@ -16,7 +16,7 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226123116_AddCallCostColumns";
+    public override string LastMigrationId => "20261226131023_AddTelephonyCostSource";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -181,6 +181,11 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime>("StartedUtc")
                     .HasColumnType("datetime2");
+
+                b.Property<string>("TelephonyCostSource")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("nvarchar(16)");
 
                 b.Property<decimal>("TelephonyCostUsd")
                     .HasColumnType("decimal(12,5)");

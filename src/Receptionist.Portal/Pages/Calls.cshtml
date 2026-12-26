@@ -96,11 +96,12 @@
                         {
                             var total = e.LlmCostUsd + e.TelephonyCostUsd + e.SpeechCostUsd;
                             var billed = total * Model.BillingMarkup;
+                            var estimated = e.TelephonyCostSource != "Actual";
                             <td class="num mono"
-                                title="LLM $@e.LlmCostUsd.ToString("0.0000") · Telephony $@e.TelephonyCostUsd.ToString("0.0000") · Speech $@e.SpeechCostUsd.ToString("0.0000") · @e.InputTokens in / @e.OutputTokens out tokens">
-                                $@total.ToString("0.0000")
+                                title="LLM $@e.LlmCostUsd.ToString("0.0000") · Telephony $@e.TelephonyCostUsd.ToString("0.0000") (@(estimated ? "estimated" : "actual")) · Speech $@e.SpeechCostUsd.ToString("0.0000") · @e.InputTokens in / @e.OutputTokens out tokens">
+                                @(estimated ? "~" : "")$@total.ToString("0.0000")
                             </td>
-                            <td class="num mono">$@billed.ToString("0.0000")</td>
+                            <td class="num mono">@(estimated ? "~" : "")$@billed.ToString("0.0000")</td>
                         }
                     </tr>
                 }

@@ -42,6 +42,14 @@ builder.Services.AddDataProtection()
     .SetApplicationName("Receptionist")              // MUST equal the Portal's → same key scope
     .PersistKeysToDbContext<BookingDbContext>();
 
+// Background: replace the telephony ESTIMATE with Twilio's ACTUAL per-call price once Twilio rates
+// the call. Runs in-process; disables itself when the toggle is off or credentials are absent.
+builder.Services.AddHostedService(sp => new TwilioPriceBackfillService(
+    new SqlTelephonyCostBackfillStore(ReceptionistDatabase.BuildOptions(configuration)),
+    twilioCfg,
+    configuration.GetSection("CostRates").Get<CostRates>() ?? new CostRates(),
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger<TwilioPriceBackfillService>()));
+
 var app = builder.Build();
 app.UseWebSockets();
 //Receptionist.Ai.Voice.VoiceTrace.Enabled = true;

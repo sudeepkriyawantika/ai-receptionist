@@ -20,4 +20,5 @@ public sealed class CallLogRow
     public decimal LlmCostUsd       { get; set; } // decimal(12,5) — see BookingDbContext
     public decimal TelephonyCostUsd { get; set; }
     public decimal SpeechCostUsd    { get; set; }
+    public string TelephonyCostSource { get; set; } = "Estimated"; // "Estimated" until Twilio rates it, then "Actual"
 }
