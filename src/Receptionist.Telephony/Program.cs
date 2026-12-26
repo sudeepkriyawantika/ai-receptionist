@@ -77,6 +77,7 @@ IPromptBuilder promptBuilder = new PromptBuilder(TimeProvider.System);
 var embeddingClient = new AzureOpenAiEmbeddingClient(Options.Create(cfg));
 var embeddingCache = new SqlEmbeddingCache(dbOptions);
 var callLogStore = new SqlCallLogStore(dbOptions);
+var costRates = configuration.GetSection("CostRates").Get<CostRates>() ?? new CostRates();
 
 // ── Per-tenant calendar token store (SAME key-ring + SAME purpose string as onboarding) ──
 var protector = app.Services.GetRequiredService<IDataProtectionProvider>()
@@ -269,6 +270,11 @@ app.Map("/media", async (HttpContext context) =>
         // Best-effort + must OUTLIVE the call -> CancellationToken.None, NOT context.RequestAborted.
         try
         {
+            var durationSeconds = (int)Math.Round((endedUtc - startedUtc).TotalSeconds);
+            var cost = CallCostCalculator.Compute(
+                rec?.InputTokens ?? 0, rec?.OutputTokens ?? 0, rec?.TtsCharacters ?? 0,
+                (endedUtc - startedUtc).TotalSeconds, costRates);
+
             await callLogStore.AppendAsync(new CallLogEntry(
                 CallId: media.CallSid ?? Guid.NewGuid().ToString("N"),  // PK never empty
                 TenantId: tenant.TenantId,
@@ -278,7 +284,14 @@ app.Map("/media", async (HttpContext context) =>
                 ConfirmationId: rec?.ConfirmationId,
                 CallerPhone: string.IsNullOrWhiteSpace(media.From) ? null : media.From,
                 ReferenceId: rec?.ReferenceId,
-                FlowType: rec?.FlowType),
+                FlowType: rec?.FlowType,
+                InputTokens: rec?.InputTokens ?? 0,
+                OutputTokens: rec?.OutputTokens ?? 0,
+                TtsCharacters: rec?.TtsCharacters ?? 0,
+                DurationSeconds: durationSeconds,
+                LlmCostUsd: cost.LlmUsd,
+                TelephonyCostUsd: cost.TelephonyUsd,
+                SpeechCostUsd: cost.SpeechUsd),
                 CancellationToken.None);
             logger.LogInformation("call {Outcome} call={CallId}", outcome, media.CallSid);
         }

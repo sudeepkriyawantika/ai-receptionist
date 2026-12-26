@@ -57,6 +57,11 @@
                     <th>Outcome</th>
                     <th>Caller</th>
                     <th>Reference / Confirmation</th>
+                    @if (Model.ShowCost)
+                    {
+                        <th class="num">Cost</th>
+                        <th class="num">Billed</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -87,6 +92,16 @@
                                 @(refId ?? "—")
                             }
                         </td>
+                        @if (Model.ShowCost)
+                        {
+                            var total = e.LlmCostUsd + e.TelephonyCostUsd + e.SpeechCostUsd;
+                            var billed = total * Model.BillingMarkup;
+                            <td class="num mono"
+                                title="LLM $@e.LlmCostUsd.ToString("0.0000") · Telephony $@e.TelephonyCostUsd.ToString("0.0000") · Speech $@e.SpeechCostUsd.ToString("0.0000") · @e.InputTokens in / @e.OutputTokens out tokens">
+                                $@total.ToString("0.0000")
+                            </td>
+                            <td class="num mono">$@billed.ToString("0.0000")</td>
+                        }
                     </tr>
                 }
             </tbody>

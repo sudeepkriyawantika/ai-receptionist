@@ -24,6 +24,26 @@ public sealed class CallRecord
     public string? ReferenceId { get; private set; }
     public string? FlowType { get; private set; }
 
+    // --- cost meters (per-call, accumulated across turns) ---
+    public int InputTokens   { get; private set; }
+    public int OutputTokens  { get; private set; }
+    public int TtsCharacters { get; private set; }
+
+    // Called once per model round-trip (SkConversationEngine.StreamSk). Turns are sequential
+    // within a call and this record is AsyncLocal-scoped to the call, so no lock is needed.
+    public void AddLlmUsage(int inputTokens, int outputTokens)
+    {
+        if (inputTokens > 0) InputTokens += inputTokens;
+        if (outputTokens > 0) OutputTokens += outputTokens;
+    }
+
+    // Called as each sentence is actually sent to TTS (VoiceLoop), so barge-in-cancelled
+    // sentences that never synthesize aren't billed.
+    public void AddTtsCharacters(int chars)
+    {
+        if (chars > 0) TtsCharacters += chars;
+    }
+
     public void Observe(string toolName, string? resultJson)
     {
         AnyToolFired = true;

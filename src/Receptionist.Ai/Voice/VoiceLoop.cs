@@ -1,5 +1,6 @@
 ﻿using Microsoft.SemanticKernel.ChatCompletion;
 using Receptionist.Abstractions;
+using Receptionist.Ai.CallLog;
 using System.Threading.Channels;
 
 namespace Receptionist.Ai.Voice;
@@ -120,6 +121,7 @@ public sealed class VoiceLoop
             await foreach (string sentence in channel.Reader.ReadAllAsync(ct))
             {
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff} Agent:  {sentence}");  // logs at SYNTH time, ahead of playback
+                AmbientToolRecorder.Current.Value?.AddTtsCharacters(sentence.Length);  // meter only what we actually synthesize
                 await _tts.SpeakAsync(sentence, ct);   // enqueue-only -> synthesizes the next one ahead
             }
             // The loop enqueues fast; wait for the tail to finish playing before the turn ends,

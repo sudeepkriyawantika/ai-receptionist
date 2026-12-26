@@ -1,0 +1,182 @@
+@page "/admin/dashboard"
+@model Receptionist.Portal.Pages.Admin.DashboardModel
+@{
+    ViewData["Title"] = "Operations Dashboard";
+    var markup = Model.BillingMarkup;
+    string Money(decimal v) => "$" + v.ToString("0.00");
+    string Money4(decimal v) => "$" + v.ToString("0.0000");
+    string Mins(long secs) => (secs / 60.0).ToString("0.0") + " min";
+    string Pct(int part, int whole) => whole == 0 ? "0%" : ((double)part / whole).ToString("0.0%");
+
+    var days = Model.Daily;
+    var maxCost = days.Count == 0 ? 1m : Math.Max(1m, days.Max(d => d.TotalUsd));
+    const int chartH = 150;
+    const int gap = 6;
+    var barW = days.Count == 0 ? 0 : Math.Max(6, (int)(760.0 / days.Count) - gap);
+    var chartW = Math.Max(760, days.Count * (barW + gap));
+    var s = Model.Summary;
+}
+
+<div class="breadcrumb">
+    <a href="/">Tenants</a>
+    <span class="sep">›</span>
+    Operations Dashboard
+</div>
+
+<div class="page-head">
+    <h1>Operations Dashboard</h1>
+    <div class="sub">
+        @Model.FromUtc.ToString("MMM d, yyyy") – @Model.ToUtc.ToString("MMM d, yyyy") (UTC)
+        · markup ×@markup.ToString("0.0#")
+    </div>
+    <nav class="tabs">
+        <a class="@(Model.Range == "today" ? "active" : "")" href="/admin/dashboard?range=today">Today</a>
+        <a class="@(Model.Range == "7d" ? "active" : "")" href="/admin/dashboard?range=7d">Last 7 days</a>
+        <a class="@(Model.Range == "30d" ? "active" : "")" href="/admin/dashboard?range=30d">Last 30 days</a>
+    </nav>
+    <form method="get" style="display:flex; gap:.5rem; align-items:center; margin-top:.5rem;">
+        <input type="hidden" name="range" value="custom" />
+        <input type="date" name="from" />
+        <span>→</span>
+        <input type="date" name="to" />
+        <button type="submit" class="btn-sm">Apply</button>
+    </form>
+</div>
+
+<!-- KPI tiles -->
+<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.75rem; margin-bottom:1rem;">
+    <div class="card" style="margin:0;"><div class="sub">Calls</div><div style="font-size:1.6rem; font-weight:700;">@s.Calls</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Talk time</div><div style="font-size:1.6rem; font-weight:700;">@Mins(s.DurationSeconds)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Cost</div><div style="font-size:1.6rem; font-weight:700;">@Money(s.TotalUsd)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Billed</div><div style="font-size:1.6rem; font-weight:700;">@Money(Model.TotalBilled)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Margin</div><div style="font-size:1.6rem; font-weight:700; color:#0f766e;">@Money(Model.TotalMargin)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Avg / call</div><div style="font-size:1.6rem; font-weight:700;">@Money4(s.Calls == 0 ? 0m : s.TotalUsd / s.Calls)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Avg duration</div><div style="font-size:1.6rem; font-weight:700;">@(TimeSpan.FromSeconds(s.Calls == 0 ? 0 : (double)s.DurationSeconds / s.Calls).ToString(@"mm\:ss"))</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Transfer rate</div><div style="font-size:1.6rem; font-weight:700;">@Pct(s.Transferred, s.Calls)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Abandon rate</div><div style="font-size:1.6rem; font-weight:700; color:@(s.Calls > 0 && (double)s.Abandoned / s.Calls > 0.2 ? "#b91c1c" : "inherit");">@Pct(s.Abandoned, s.Calls)</div></div>
+    <div class="card" style="margin:0;"><div class="sub">Tokens (in / out)</div><div style="font-size:1.1rem; font-weight:700;">@s.InputTokens.ToString("N0") / @s.OutputTokens.ToString("N0")</div></div>
+</div>
+
+<!-- Daily cost trend -->
+<div class="card">
+    <div class="card-head"><h2>Daily cost</h2><div class="sub">peak @Money(maxCost)</div></div>
+    @if (days.Count == 0)
+    {
+        <div class="empty">No calls in this window.</div>
+    }
+    else
+    {
+        <svg viewBox="0 0 @chartW @(chartH + 26)" role="img" aria-label="Daily cost trend" style="width:100%; height:auto;">
+            @for (int i = 0; i < days.Count; i++)
+            {
+                var d = days[i];
+                var h = (int)Math.Round((double)(d.TotalUsd / maxCost) * chartH);
+                var x = i * (barW + gap);
+                var y = chartH - h;
+                <rect x="@x" y="@y" width="@barW" height="@Math.Max(1, h)" rx="3" fill="#0f766e">
+                    <title>@d.Day.ToString("MMM d"): @Money(d.TotalUsd) · @d.Calls calls · @Mins(d.DurationSeconds)</title>
+                </rect>
+                @if (i == 0 || i == days.Count - 1 || days.Count <= 10)
+                {
+                    @Html.Raw($"<text x='{x}' y='{chartH + 16}' font-size='10' fill='#64748b'>{d.Day:M/d}</text>")
+                }
+            }
+        </svg>
+    }
+</div>
+
+<!-- Per-tenant billing table -->
+<div class="card">
+    <div class="card-head"><h2>By tenant (@Model.Tenants.Count)</h2></div>
+    @if (Model.Tenants.Count == 0)
+    {
+        <div class="empty">No tenant activity in this window.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Tenant</th>
+                    <th class="num">Calls</th>
+                    <th class="num">Minutes</th>
+                    <th class="num">LLM</th>
+                    <th class="num">Telephony</th>
+                    <th class="num">Speech</th>
+                    <th class="num">Cost</th>
+                    <th class="num">Billed</th>
+                    <th class="num">Margin</th>
+                    <th class="num">Transfer</th>
+                    <th class="num">Abandon</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in Model.Tenants)
+                {
+                    var d = t.Data;
+                    var billed = d.TotalUsd * markup;
+                    <tr>
+                        <td><a href="/portal/@t.TenantId/calls">@t.Name</a></td>
+                        <td class="num mono">@d.Calls</td>
+                        <td class="num mono">@((d.DurationSeconds / 60.0).ToString("0.0"))</td>
+                        <td class="num mono">@Money4(d.LlmUsd)</td>
+                        <td class="num mono">@Money4(d.TelephonyUsd)</td>
+                        <td class="num mono">@Money4(d.SpeechUsd)</td>
+                        <td class="num mono">@Money(d.TotalUsd)</td>
+                        <td class="num mono">@Money(billed)</td>
+                        <td class="num mono" style="color:#0f766e;">@Money(billed - d.TotalUsd)</td>
+                        <td class="num mono">@Pct(d.Transferred, d.Calls)</td>
+                        <td class="num mono">@Pct(d.Abandoned, d.Calls)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<!-- Outcome mix + anomalies -->
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+    <div class="card">
+        <div class="card-head"><h2>Outcome mix</h2></div>
+        @{
+            var booked = s.Booked; var transferred = s.Transferred; var abandoned = s.Abandoned;
+            var other = Math.Max(0, s.Calls - booked - transferred - abandoned);
+        }
+        <table class="table">
+            <tbody>
+                <tr><td><span class="badge badge-booked">Booked</span></td><td class="num mono">@booked</td><td class="num mono">@Pct(booked, s.Calls)</td></tr>
+                <tr><td><span class="badge badge-transferred">Transferred</span></td><td class="num mono">@transferred</td><td class="num mono">@Pct(transferred, s.Calls)</td></tr>
+                <tr><td><span class="badge badge-abandoned">Abandoned</span></td><td class="num mono">@abandoned</td><td class="num mono">@Pct(abandoned, s.Calls)</td></tr>
+                <tr><td><span class="badge badge-handled">Other</span></td><td class="num mono">@other</td><td class="num mono">@Pct(other, s.Calls)</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>Most expensive calls</h2></div>
+        @if (Model.TopCalls.Count == 0)
+        {
+            <div class="empty">No calls in this window.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr><th>Tenant</th><th>Started (UTC)</th><th class="num">Duration</th><th>Outcome</th><th class="num">Cost</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.TopCalls)
+                    {
+                        <tr>
+                            <td>@c.TenantName</td>
+                            <td class="mono">@c.Data.StartedUtc.ToString("MM-dd HH:mm")</td>
+                            <td class="num mono">@(TimeSpan.FromSeconds(c.Data.DurationSeconds).ToString(@"mm\:ss"))</td>
+                            <td><span class="badge badge-@c.Data.Outcome.ToLowerInvariant()">@c.Data.Outcome</span></td>
+                            <td class="num mono">@Money4(c.Data.TotalUsd)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

@@ -78,6 +78,8 @@ builder.Services.AddRazorPages(options =>
 // ── Domain stores ──
 builder.Services.AddSingleton<ICallLogStore>(_ => new SqlCallLogStore(dbOptions));
 builder.Services.AddSingleton<ITenantConfigStore>(_ => new SqlTenantConfigStore(dbOptions));
+builder.Services.AddSingleton<ICallCostReportStore>(_ => new SqlCallCostReportStore(dbOptions));
+builder.Services.Configure<CostRates>(builder.Configuration.GetSection("CostRates"));
 builder.Services.AddSingleton<IResumeStorage>(sp =>
 {
     var storage = sp.GetRequiredService<IConfiguration>().GetSection("AzureStorage");

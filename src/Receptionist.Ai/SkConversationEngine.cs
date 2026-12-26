@@ -7,6 +7,7 @@ using System.Text;
 using static Receptionist.Abstractions.Utils;
 
 using Receptionist.Ai.Guardrails;
+using Receptionist.Ai.CallLog;
 
 namespace Receptionist.Ai;
 
@@ -140,7 +141,19 @@ public sealed class SkConversationEngine
         [EnumeratorCancellation] CancellationToken ct)
     {
         await foreach (var update in _chat.GetStreamingChatMessageContentsAsync(history, settings, _kernel, ct))
+        {
+            // Capture token usage into this call's CallRecord. With FunctionChoiceBehavior.Auto()
+            // SK makes one model round-trip PER tool-calling iteration + a final text pass, so a
+            // usage object can arrive MORE THAN ONCE per turn — AddLlmUsage ACCUMULATES.
+            if (update.Metadata is { } meta
+                && meta.TryGetValue("Usage", out var u)
+                && u is OpenAI.Chat.ChatTokenUsage usage)
+            {
+                AmbientToolRecorder.Current.Value?.AddLlmUsage(usage.InputTokenCount, usage.OutputTokenCount);
+            }
+
             if (!string.IsNullOrEmpty(update.Content))
                 yield return new LlmStreamChunk(update.Content);
+        }
     }
 }

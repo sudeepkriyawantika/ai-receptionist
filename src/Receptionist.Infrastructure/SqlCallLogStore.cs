@@ -24,7 +24,14 @@ public sealed class SqlCallLogStore : ICallLogStore
             EndedUtc = entry.EndedUtc.UtcDateTime,
             StartedUtc = entry.StartedUtc.UtcDateTime,
             ReferenceId = entry.ReferenceId,
-            FlowType = entry.FlowType
+            FlowType = entry.FlowType,
+            DurationSeconds = entry.DurationSeconds,
+            InputTokens = entry.InputTokens,
+            OutputTokens = entry.OutputTokens,
+            TtsCharacters = entry.TtsCharacters,
+            LlmCostUsd = entry.LlmCostUsd,
+            TelephonyCostUsd = entry.TelephonyCostUsd,
+            SpeechCostUsd = entry.SpeechCostUsd
         };
         
         db.CallLogs.Add(callLogRow);
@@ -51,6 +58,13 @@ public sealed class SqlCallLogStore : ICallLogStore
             ConfirmationId: row.ConfirmationId,
             CallerPhone: row.CallerPhone,
             ReferenceId: row.ReferenceId,
-            FlowType: row.FlowType)).ToList();
+            FlowType: row.FlowType,
+            InputTokens: row.InputTokens,
+            OutputTokens: row.OutputTokens,
+            TtsCharacters: row.TtsCharacters,
+            DurationSeconds: row.DurationSeconds,
+            LlmCostUsd: row.LlmCostUsd,
+            TelephonyCostUsd: row.TelephonyCostUsd,
+            SpeechCostUsd: row.SpeechCostUsd)).ToList();
     }
 }

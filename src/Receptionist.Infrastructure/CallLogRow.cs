@@ -11,4 +11,13 @@ public sealed class CallLogRow
     public string? CallerPhone { get; set; }      // null for now
     public string? ReferenceId { get; set; }      // ref # from referral/message/application/training
     public string? FlowType { get; set; }         // e.g. Referral, Message, JobApplication, Training
+
+    // --- cost columns (added for per-call cost) ---
+    public int DurationSeconds { get; set; }      // denormalized for cheap dashboard SUM/AVG
+    public int InputTokens     { get; set; }
+    public int OutputTokens    { get; set; }
+    public int TtsCharacters   { get; set; }
+    public decimal LlmCostUsd       { get; set; } // decimal(12,5) — see BookingDbContext
+    public decimal TelephonyCostUsd { get; set; }
+    public decimal SpeechCostUsd    { get; set; }
 }

@@ -66,6 +66,9 @@ public sealed class BookingDbContext : DbContext, IDataProtectionKeyContext
         c.Property(x => x.CallerPhone).HasMaxLength(40);
         c.Property(x => x.ReferenceId).HasMaxLength(64);
         c.Property(x => x.FlowType).HasMaxLength(40);
+        c.Property(x => x.LlmCostUsd).HasColumnType("decimal(12,5)");
+        c.Property(x => x.TelephonyCostUsd).HasColumnType("decimal(12,5)");
+        c.Property(x => x.SpeechCostUsd).HasColumnType("decimal(12,5)");
         c.HasIndex(x => new { x.TenantId, x.StartedUtc });
 
         var tc = modelBuilder.Entity<TenantConfigRow>();

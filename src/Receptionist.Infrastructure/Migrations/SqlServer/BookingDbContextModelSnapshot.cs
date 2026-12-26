@@ -16,7 +16,7 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225122846_AddPhase6Tables";
+    public override string LastMigrationId => "20261226123116_AddCallCostColumns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -148,6 +148,9 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("nvarchar(64)");
 
+                b.Property<int>("DurationSeconds")
+                    .HasColumnType("int");
+
                 b.Property<DateTime>("EndedUtc")
                     .HasColumnType("datetime2");
 
@@ -155,22 +158,40 @@ partial class BookingDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(40)
                     .HasColumnType("nvarchar(40)");
 
+                b.Property<int>("InputTokens")
+                    .HasColumnType("int");
+
+                b.Property<decimal>("LlmCostUsd")
+                    .HasColumnType("decimal(12,5)");
+
                 b.Property<string>("Outcome")
                     .IsRequired()
                     .HasMaxLength(40)
                     .HasColumnType("nvarchar(40)");
 
+                b.Property<int>("OutputTokens")
+                    .HasColumnType("int");
+
                 b.Property<string>("ReferenceId")
                     .HasMaxLength(64)
                     .HasColumnType("nvarchar(64)");
 
+                b.Property<decimal>("SpeechCostUsd")
+                    .HasColumnType("decimal(12,5)");
+
                 b.Property<DateTime>("StartedUtc")
                     .HasColumnType("datetime2");
+
+                b.Property<decimal>("TelephonyCostUsd")
+                    .HasColumnType("decimal(12,5)");
 
                 b.Property<string>("TenantId")
                     .IsRequired()
                     .HasMaxLength(64)
                     .HasColumnType("nvarchar(64)");
+
+                b.Property<int>("TtsCharacters")
+                    .HasColumnType("int");
 
                 b.HasKey("CallId");
 

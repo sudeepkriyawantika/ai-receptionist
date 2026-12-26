@@ -9,7 +9,13 @@
         <h1>Tenants</h1>
         <div class="sub">@Model.Tenants.Count tenant@(Model.Tenants.Count == 1 ? "" : "s")</div>
     </div>
-    <a class="btn" asp-page="Onboard">+ New tenant</a>
+    <div style="display:flex; gap:.5rem;">
+        @if (User.IsInRole(Receptionist.Infrastructure.PortalRoles.PlatformAdmin))
+        {
+            <a class="btn" href="/admin/dashboard">Operations Dashboard</a>
+        }
+        <a class="btn" asp-page="Onboard">+ New tenant</a>
+    </div>
 </div>
 
 <div class="card">
